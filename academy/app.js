@@ -15,6 +15,7 @@ const auth=client.auth, callback=location.origin+'/'
 async function request(op='read',p={}){
  if(op!=='verify'&&!(await auth.getSession()).data.session){login();throw Error('')}
  const {data:result,error}=await client.rpc('studio_app',{op,p})
+ if(error?.code==='PGRST301'){await logout();throw Error('Please sign in again.')}
  if(error)throw Error(error.code==='P0001'?error.message:'Unable to load your academy. Please retry.')
  return result
 }
@@ -29,6 +30,7 @@ function login(mode='signin',note=''){
  $('form').onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget,b=f.querySelector('.dark'),msg=$('#msg'),{email,password,full_name}=Object.fromEntries(new FormData(f));b.disabled=true
  try{
+ if(mode==='signup'&&full_name.trim().length<2)throw Error('Enter your name for your certificate.')
  const result=await ({signin:()=>auth.signInWithPassword({email,password}),signup:()=>auth.signUp({email,password,options:{emailRedirectTo:callback,data:{full_name:full_name.trim()}}}),forgot:()=>auth.resetPasswordForEmail(email,{redirectTo:callback}),reset:()=>auth.updateUser({password}),resend:()=>auth.resend({type:'signup',email,options:{emailRedirectTo:callback}})})[mode]()
  if(result.error)throw result.error
  if(mode==='reset'){await auth.signOut();return login('signin','Password updated. Sign in again.')}
@@ -70,7 +72,7 @@ let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.fi
 return title(admin?'Academy overview':'Welcome, '+String(data.name||'Learner').split(' ')[0],admin?'Manage teaching, attendance and credentials.':'Continue your courses and see upcoming sessions.',admin?btn('+ New workshop',"edit('workshop')",'red'):go('Courses','Browse courses →','red'))+
 `<div class=grid>${counts.map(([t,n,l])=>`<div class=box><div class=row><span>${l}</span><div class=icon>${icon(t)}</div></div><strong>${n}</strong></div>`).join('')}</div>`+
 (next?`<div class=hero><canvas aria-hidden=true></canvas><div><small>Next live workshop</small><h2>${esc(next.title)}</h2><p>${date(next.starts)} &nbsp; · &nbsp; ${next.count} of ${next.capacity} seats filled</p>${admin?go('Roster/'+next.id,'Manage registrations →'):go('Workshops',my(next)?'View registration →':'Register for workshop →')}</div></div>`:'')+
-`<div class=split><div class=panel><div class=row><h2>${admin?'Recent registrations':'My workshops'}</h2>${go(admin?'Registrations':'Workshops','View all →','plain')}</div>${reg.slice(0,4).map(r=>`<div class=entry><span class=avatar>${esc((r.name||'Learner')[0])}</span><div><b>${esc(admin?r.name:item(r.class).title)}</b><p>${esc(admin?item(r.class).title:date(item(r.class).starts))}</p></div>${badge(r.attended?'Attended':'Registered',r.attended?'green':'')}</div>`).join('')||'<p>No registrations yet.</p>'}</div><div class=panel><div class=row><h2>${admin?'Course completion':'Course progress'}</h2>${go('Courses','Courses →','plain')}</div>${cs.map(c=>{let arr=seats.filter(r=>r.class===c.id),n=admin?arr.filter(r=>r.code).length:my(c)?.step||0,m=admin?arr.length:c.total;return `<div class=entry><div><b>${esc(c.title)}</b><p>${n} / ${m} ${admin?'learners finished':'lessons finished'}</p>${meter(n,m||1)}</div></div>`}).join('')}</div></div>`}
+`<div class=split><div class=panel><div class=row><h2>${admin?'Recent registrations':'My workshops'}</h2>${go(admin?'Registrations':'Workshops','View all →','plain')}</div>${reg.slice(0,4).map(r=>`<div class=entry><span class=avatar>${esc((r.name||'Learner')[0])}</span><div><b>${esc(admin?(r.name||'Learner'):item(r.class).title)}</b><p>${esc(admin?item(r.class).title:date(item(r.class).starts))}</p></div>${badge(r.attended?'Attended':'Registered',r.attended?'green':'')}</div>`).join('')||'<p>No registrations yet.</p>'}</div><div class=panel><div class=row><h2>${admin?'Course completion':'Course progress'}</h2>${go('Courses','Courses →','plain')}</div>${cs.map(c=>{let arr=seats.filter(r=>r.class===c.id),n=admin?arr.filter(r=>r.code).length:my(c)?.step||0,m=admin?arr.length:c.total;return `<div class=entry><div><b>${esc(c.title)}</b><p>${n} / ${m} ${admin?'learners finished':'lessons finished'}</p>${meter(n,m||1)}</div></div>`}).join('')}</div></div>`}
 function catalog(kind){
 let w=kind==='workshop'
 if(w&&!admin&&!all.some(c=>c.kind===kind))return title('Workshops','Registration opens here when a workshop is published.')
@@ -100,7 +102,7 @@ async function grade(id,step,choice){
 let d=await request('answer',{id,step,choice});if(!d.ok){$('#reply').textContent='Try again. Review the example above.';return}
 let seat=d.seats.find(r=>r.class===id&&r.mine)
 if(seat.code){jump('Award/'+seat.id);toast('Course complete. Certificate issued.')}else{await load();toast('Correct. Progress saved.')}}
-function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Confirm attendance and issue certificate?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name)} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'The learner can immediately download their certificate.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
+function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Confirm attendance and issue certificate?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'The learner can immediately download their certificate.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
 function records(cert,id){
 let c=item(id)
 return title(c?.title||(cert?'Certificates':'Workshop registrations'),cert?'Issue automatically on course completion or confirmed attendance.':'Search by name, email or workshop.',cert?go('Verify','Verify ID →','dark'):go('Workshops','Workshops →'))+`<div class=tools><input aria-label="Search records" placeholder="Search records" id=find oninput="rows()"><select aria-label="Status" id=status onchange="rows()"><option>All statuses</option>${(cert?['Active','Revoked']:['Registered','Attended']).map(x=>'<option>'+x+'</option>').join('')}</select></div><div class=panel id=records data-id="${id||''}" data-cert="${+cert}"></div>`}
@@ -112,7 +114,7 @@ if(!c||(id&&r.class!==id)||(isCert?!r.code:c.kind!=='workshop')||($('#status').v
 let actions=r.code?go('Award/'+r.id,'View','plain'):''
 if(admin&&isCert)actions+=btn(r.revoked?'Restore':'Revoke',`confirmAction('${r.revoked?'restore':'revoke'}',${r.id})`)
 if(admin&&!isCert&&!r.attended)actions+=past(c)?btn('Mark attended',`confirmAction('attend',${r.id})`,'dark'):'<span class=stamp>Awaiting session</span>'
-return `<div class=entry><div><b>${esc(r.name)}</b><p>${esc(admin?r.email:status)}</p></div><div>${esc(r.subject||c.title)}<p>${esc(isCert?r.code:date(c.starts))}</p></div>${badge(status,['Active','Attended'].includes(status)?'green':r.revoked?'rose':'')}<span class=actions>${actions}</span></div>`
+return `<div class=entry><div><b>${esc(r.name||'Learner')}</b><p>${esc(admin?r.email:status)}</p></div><div>${esc(r.subject||c.title)}<p>${esc(isCert?r.code:date(c.starts))}</p></div>${badge(status,['Active','Attended'].includes(status)?'green':r.revoked?'rose':'')}<span class=actions>${actions}</span></div>`
 }).filter(Boolean);root.innerHTML=`<b>${match.length} matching records</b>`+match.join('')}
 function award(id){
 let r=seats.find(x=>x.id===id&&x.code);if(!r)return '<p>Certificate unavailable.</p>'
@@ -123,11 +125,11 @@ async function lookup(){let r=await request('verify',{code:$('input').value});$(
 async function load(){
 let [page,arg]=location.hash.slice(1).split('/'),id=+arg;view=page||'Overview'
 
-if(view==='Verify'&&!data){$('#app').innerHTML='<section>'+verify(arg||'')+'</section>';if(arg)lookup();return}
+if(view==='Verify'&&!data){$('#app').innerHTML='<section><a href=/><img src=primary.svg alt=GenoMaze width=170></a>'+verify(arg||'')+'</section>';if(arg)lookup();return}
 data=await request();all=data.classes;seats=data.seats;admin=data.admin
 if(!admin&&['Roster','Registrations'].includes(view))view='Overview'
 let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
 shell(content);if($('#records'))rows();if($('#result')&&arg)lookup()
-if($('.cert')){let r=seats.find(x=>x.id===id),labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient,'has successfully completed the '+item(r.class).kind,r.subject,r.issued,'GENOMAZE','ACADEMY'];let fields=$('.cert').querySelectorAll('text');fields.forEach((x,j)=>x.textContent=labels[j]);fields[3].setAttribute('font-size',Math.min(92,1200/r.recipient.length));fields[5].setAttribute('font-size',Math.min(30,1450/r.subject.length));let code=fields[8].cloneNode();code.setAttribute('x',650);code.setAttribute('font-size',16);code.textContent=r.code;$('.cert svg').append(code)}
+if($('.cert')){let r=seats.find(x=>x.id===id),labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','has successfully completed the '+item(r.class).kind,r.subject,r.issued,'GENOMAZE','ACADEMY'];let fields=$('.cert').querySelectorAll('text');fields.forEach((x,j)=>x.textContent=labels[j]);fields[3].setAttribute('font-size',Math.min(92,1200/(r.recipient||'Learner').length));fields[5].setAttribute('font-size',Math.min(30,1450/r.subject.length));let code=fields[8].cloneNode();code.setAttribute('x',650);code.setAttribute('font-size',16);code.textContent=r.code;$('.cert svg').append(code)}
 scrollTo(0,0)}
 start().catch(e=>toast(e.message))
