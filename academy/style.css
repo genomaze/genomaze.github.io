@@ -3,3 +3,26 @@
 @media(max-width:820px){aside{display:none;z-index:5;width:100%;padding:12px 18px;top:68px;overflow:auto;bottom:auto;max-height:calc(100dvh - 68px)}aside.show{display:flex}aside img,aside small,.profile b,header>.badge{display:none}main{margin:0}#toggle,.mobile{display:block}.mobile{width:135px;margin-right:auto}#toggle{padding:9px 12px}header{height:68px;position:sticky;top:0;z-index:6}section{padding:22px 5%}h1{font-size:27px}section>.row,.panel>.row{flex-wrap:wrap}.grid{gap:10px;margin:18px 0}.box{padding:14px}.box .row{gap:3px}.box span{font-size:12px}.icon{width:29px;height:29px}.icon svg{width:16px}.box strong{font-size:28px;margin-top:6px}.hero,.panel,dialog{padding:18px}.hero h2{font-size:21px}.hero canvas{opacity:.27}.hero>div{width:100%}.entry{flex-wrap:wrap}.entry>div{min-width:145px}.tools{flex-wrap:wrap}.tools select{max-width:100%}.actions{gap:6px}.actions button{padding:9px 11px}h2{font-size:19px}.row h1{width:100%}}
 @media print{@page{size:A4 landscape;margin:0}aside,header,#toast,.noPrint{display:none!important}main,section,.cert{margin:0;padding:0;max-width:none}body{background:white}.cert svg{height:209mm}}
 .hero button{color:#191c2b}
+
+/* Academy account forms */
+.auth-card{width:min(100%,470px);padding:clamp(24px,6vh,72px) 16px 24px;margin:auto}
+.auth-logo{display:flex;width:fit-content;margin:auto;padding:0;border:0;background:none}
+.auth-logo:hover,.auth-card .auth-text:hover{background:none}
+.auth-card form{padding:clamp(21px,5vw,32px);margin-top:27px;box-shadow:0 8px 30px #191c2b06}
+.auth-card h1{margin:0 0 20px;font-size:32px}
+.auth-card label{margin:14px 0 8px}
+.auth-card input{font-size:16px;min-height:48px}
+.auth-card .auth-pass{display:flex;align-items:center;justify-content:space-between;gap:0 8px;flex-wrap:wrap;min-height:40px}
+.auth-pass label{margin:0}
+.auth-card #password{margin:0}
+.auth-card button{min-height:46px}
+.auth-card .auth-text{font-size:14px;padding:0;border:0;background:none;color:#b81b30;min-height:44px}
+.auth-card .auth-text:hover{text-decoration:underline}
+.auth-card .dark,.auth-secondary,.auth-back{width:100%;font-size:16px}
+.auth-card .dark{margin-top:22px;min-height:49px}
+.auth-card #msg:empty{display:none}
+.auth-card #msg:not(:empty){margin:16px 0 0;overflow-wrap:anywhere}
+.auth-divider{display:flex;align-items:center;gap:12px;color:#5b6274;font-size:14px;margin:21px 0 15px}
+.auth-divider:before,.auth-divider:after{content:"";flex:1;height:1px;background:#e1e4eb}
+.auth-card .auth-resend{display:flex;margin:9px auto;color:#535c72;text-decoration:underline;text-underline-offset:3px}
+.auth-back{margin-top:10px}

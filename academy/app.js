@@ -20,13 +20,25 @@ async function request(op='read',p={}){
  return result
 }
 function login(mode='signin',note=''){
+ const savedEmail=$('.auth-card input[name=email]')?.value||''
  D.close();data=null;all=[];seats=[];admin=false
  const labels={signin:'Sign in',signup:'Create account',forgot:'Send recovery link',reset:'Save new password',resend:'Resend verification'}
- $('#app').innerHTML=`<section style="max-width:510px;margin:6vh auto"><a href="/" style="border:none;background:none"><img src=primary.svg width=190 alt=GenoMaze></a><form class=panel><h1>${labels[mode]}</h1>
- ${mode==='signup'?'<label>Full name for certificates<input name=full_name required maxlength=80 minlength=2></label>':''}
+ $('#app').innerHTML=`<section class="auth-card">
+ <a href="/" class="auth-logo"><img src=primary.svg width=190 alt=GenoMaze></a>
+ <form class="panel"><h1>${labels[mode]}</h1>
+ ${mode==='signup'?'<label>Full name for certificates<input name=full_name autocomplete=name required maxlength=80 minlength=2></label>':''}
  ${mode==='reset'?'':'<label>Email<input name=email required type=email autocomplete=email></label>'}
- ${['forgot','resend'].includes(mode)?'':'<label>Password<input type=password required name=password placeholder="10+ characters for new passwords" minlength='+ (mode==='signin'?1:10)+' autocomplete='+(mode==='signin'?'current-password':'new-password')+'></label>'}
- <p role=status id=msg>${esc(note)}</p><button class=dark>${labels[mode]}</button><div class=actions>${(mode==='signin'?['signup','forgot','resend']:['signin']).map(k=>btn(labels[k],"login('"+k+"')",'link')).join('')}</div></form></section>`
+ ${['forgot','resend'].includes(mode)?'':`<div class="auth-pass"><label for="password">Password</label>${mode==='signin'?btn('Forgot password?', "login('forgot')",'auth-text'):''}</div>
+ <input id=password type=password required name=password minlength=${mode==='signin'?1:10} autocomplete=${mode==='signin'?'current-password':'new-password'} ${mode==='signin'?'':'placeholder="At least 10 characters"'}>`}
+ <p role=status id=msg>${esc(note)}</p>
+ <button class=dark>${labels[mode]}</button>
+ ${mode==='signin'?`<div class="auth-divider">New to GenoMaze?</div>
+ ${btn('Create account',"login('signup')",'auth-secondary')}`:
+ btn('Back to sign in',"login('signin')",'auth-text auth-back')}
+ </form>
+ ${mode==='signin'?btn('Resend verification email',"login('resend')",'auth-text auth-resend'):''}
+ </section>`
+ if($('.auth-card input[name=email]'))$('.auth-card input[name=email]').value=savedEmail
  $('form').onsubmit=async e=>{
  e.preventDefault();const f=e.currentTarget,b=f.querySelector('.dark'),msg=$('#msg'),{email,password,full_name}=Object.fromEntries(new FormData(f));b.disabled=true
  try{
