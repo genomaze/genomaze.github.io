@@ -47,8 +47,15 @@ function login(mode='signin',note=''){
  if(result.error)throw result.error
  if(mode==='reset'){await auth.signOut();return login('signin','Password updated. Sign in again.')}
  if(result.data?.session)return jump(['Courses','Workshops'].includes(view)?view:'Overview')
- login('signin','If eligible, check your email and open the link in this browser.')
- }catch(err){msg.textContent=err.message}finally{b.disabled=false}}
+ if(mode==='forgot')return login('signin','If your account exists, open the latest recovery email in this browser.')
+ login('signin','Check '+email+' for “Confirm your email address”. Open the newest link before signing in. Check Spam if needed.')
+ }catch(err){
+ if(err.code==='email_not_confirmed'||err.message==='Email not confirmed'){
+ msg.textContent='Check '+email+' for “Confirm your email address”. Open the newest link, then sign in. Check Spam if needed.'
+ const resend=$('.auth-resend')
+ if(resend){msg.after(resend);resend.className='auth-text';resend.textContent='Resend verification email'}
+ }else msg.textContent=err.message
+ }finally{b.disabled=false}}
 }
 async function logout(){await auth.signOut({scope:'local'});history.replaceState(null,'',location.pathname);login()}
 async function start(){
