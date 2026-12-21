@@ -146,7 +146,7 @@ let [page,arg]=location.hash.slice(1).split('/'),id=+arg;view=page||'Overview'
 
 if(view==='Verify'&&!data){$('#app').innerHTML='<section><a href=/><img src=primary.svg alt=GenoMaze width=170></a>'+verify(arg||'')+'</section>';if(arg)lookup();return}
 data=await request();all=data.classes;seats=data.seats;admin=data.admin
-for(const c of all)if(c.title==='Python for Biological Data'&&c.description==='Summarise sample counts and spot unusual values with short scripts.')c.description='Use Python lists to calculate the mean and range of sample counts.'
+for(const c of all)if(c.title==='Python for Biological Data'&&c.description==='Summarise sample counts and spot unusual values with short scripts.')c.description='Use Python for processing biological sequences and training machine learning models on omics datasets.'
 if(!admin&&['Roster','Registrations'].includes(view))view='Overview'
 let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
 shell(content);if($('#records'))rows();if($('#result')&&arg)lookup()
