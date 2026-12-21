@@ -98,7 +98,7 @@ if(w&&!admin&&!all.some(c=>c.kind===kind))return title('Workshops','Registration
 return title(view,w?'All times are in India Standard Time.':'Each lesson ends with a knowledge check.',admin?btn('+ New '+kind,`edit('${kind}')`,'red'):'')+
 `<div class=cards>${all.filter(c=>c.kind===kind).map(c=>{
 let s=my(c),id=c.id,actions=admin?btn('Edit',`edit('${kind}',${id})`)+(w?roster(c):btn('Duplicate',`edit('course',${id},true)`)):w?s?s.code?go('Award/'+s.id,'Certificate →'):past(c)?badge('Registered'):btn('Cancel registration',`confirmCancel(${id})`):past(c)?badge('Closed'):c.capacity<=c.count?badge('Full'):btn('Register →',`register(${id})`,'red'):s?.code?go('Award/'+s.id,'View certificate →','dark'):btn(s?'Resume lesson →':'Start course →',`study(${id})`,'dark')
-return `<div class=panel><div class=row>${badge(admin?c.status:s?'Enrolled':w?'Live workshop':'Self-paced',c.status==='Published'?'green':'')}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed'}</p>${w?meter(c.count,c.capacity):''}${w&&s&&c.meeting&&!past(c)?'<a href="'+esc(c.meeting)+'" target="_blank" rel="noopener">Meeting link ↗</a>':''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
+return `<div class=panel><div class=row>${badge(admin?c.status:s?'Enrolled':w?'Live workshop':'Self-paced',c.status==='Published'?'green':'')}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed'}</p>${w?meter(c.count,c.capacity):''}${w&&s&&c.meeting&&c.status==='Published'?'<a href="'+esc(c.meeting)+'" target="_blank" rel="noopener">Meeting link ↗</a>':''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
 
 function field(label,n,v='',type='text',attrs=''){return `<label>${label}${type==='area'?`<textarea name="${n}" required ${attrs}>${esc(v)}</textarea>`:`<input type="${type}" name="${n}" required value="${esc(v)}" ${attrs}>`}</label>`}
 function unit(l={}){return `<fieldset><legend>Lesson & quiz</legend>${field('Lesson title','lt',l.title)}${field('Lesson content','lb',l.body,'area') }${field('Question','q',l.question)}${[0,1,2].map(i=>field('Option '+(i+1),'o'+i,l.options?.[i])).join('')}<label>Correct answer<select name=correct>${[0,1,2].map(i=>`<option value="${i}" ${i==l.correct?'selected':''}>Option ${i+1}</option>`).join('')}</select></label><div class=actions>${btn('Move up','up(this)')+btn('Remove','this.closest(\'fieldset\').remove()','plain')}</div></fieldset>`}
@@ -121,7 +121,7 @@ async function grade(id,step,choice){
 let d=await request('answer',{id,step,choice});if(!d.ok){$('#reply').textContent='Try again. Review the example above.';return}
 let seat=d.seats.find(r=>r.class===id&&r.mine)
 if(seat.code){jump('Award/'+seat.id);toast('Course complete. Certificate issued.')}else{await load();toast('Correct. Progress saved.')}}
-function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Confirm attendance and issue certificate?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'The learner can immediately download their certificate.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
+function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Confirm attendance and completion of the hands-on tasks to issue the certificate?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'The learner can immediately download their certificate.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
 function records(cert,id){
 let c=item(id)
 return title(c?.title||(cert?'Certificates':'Workshop registrations'),cert?'Issue automatically on course completion or confirmed attendance.':'Search by name, email or workshop.',cert?go('Verify','Verify ID →','dark'):go('Workshops','Workshops →'))+`<div class=tools><input aria-label="Search records" placeholder="Search records" id=find oninput="rows()"><select aria-label="Status" id=status onchange="rows()"><option>All statuses</option>${(cert?['Active','Revoked']:['Registered','Attended']).map(x=>'<option>'+x+'</option>').join('')}</select></div><div class=panel id=records data-id="${id||''}" data-cert="${+cert}"></div>`}
@@ -152,11 +152,13 @@ let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('cou
 shell(content);if($('#records'))rows();if($('#result')&&arg)lookup()
 if($('.cert')){
  const r=seats.find(x=>x.id===id),fields=$('.cert').querySelectorAll('text')
- const date=new Date(r.issued+'T00:00:00Z'),day=date.getUTCDate()
+ const workshop=item(r.class).kind==='workshop'
+ const sessionDate=workshop && item(r.class).starts
+ const date=sessionDate?new Date(Date.parse(sessionDate)+19800000):new Date(r.issued+'T00:00:00Z'),day=date.getUTCDate()
  const ordinal=day>10&&day<14?'ᵗʰ':({1:'ˢᵗ',2:'ⁿᵈ',3:'ʳᵈ'}[day%10]||'ᵗʰ')
  const month=date.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})
  const kind=item(r.class).kind==='workshop'?'training program cum workshop':'self-paced course'
- const labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”','on '+day+ordinal+' '+month+'.','GENOMAZE','COURSE PROVIDER']
+ const labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”',(sessionDate?'Conducted on ':'on ')+day+ordinal+' '+month+'.','GENOMAZE','COURSE PROVIDER']
  fields.forEach((x,j)=>{x.textContent=labels[j]})
  for(const j of [3,4,5]){const el=fields[j],width=el.getComputedTextLength(),max=j===3?985:1060
  if(width>max){el.setAttribute('textLength',max);el.setAttribute('lengthAdjust','spacingAndGlyphs')}}
