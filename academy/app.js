@@ -88,7 +88,7 @@ const roster=c=>go('Roster/'+c.id,'View roster →','plain')
 function overview(){
 let ws=all.filter(c=>c.kind==='workshop'),cs=all.filter(c=>c.kind==='course'),next=ws.filter(c=>!past(c)&&c.status==='Published').sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))[0],reg=seats.filter(r=>item(r.class)?.kind==='workshop')
 let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.filter(c=>c.status==='Published').length:seats.length-reg.length,admin?'Published courses':'Courses joined'],['Workshops',ws.filter(c=>!past(c)&&c.status==='Published').length,'Upcoming events'],['Certificates',seats.filter(r=>r.code&&!r.revoked).length,'Active certificates']]
-return title(admin?'Academy overview':'Welcome, '+String(data.name||'Learner').split(' ')[0],admin?'Manage teaching, attendance and credentials.':'Continue your courses and see upcoming sessions.',admin?btn('+ New workshop',"edit('workshop')",'red'):go('Courses','Browse courses →','red'))+
+return title(admin?'Dashboard overview':'Welcome, '+String(data.name||'Learner').split(' ')[0],admin?'Manage teaching, attendance and credentials.':'Continue your courses and see upcoming sessions.',admin?btn('+ New workshop',"edit('workshop')",'red'):go('Courses','Browse courses →','red'))+
 `<div class=grid>${counts.map(([t,n,l])=>`<div class=box><div class=row><span>${l}</span><div class=icon>${icon(t)}</div></div><strong>${n}</strong></div>`).join('')}</div>`+
 (next?`<div class=hero><canvas aria-hidden=true></canvas><div><small>Next live workshop</small><h2>${esc(next.title)}</h2><p>${date(next.starts)} &nbsp; · &nbsp; ${next.count} of ${next.capacity} seats filled</p>${admin?go('Roster/'+next.id,'Manage registrations →'):go('Workshops',my(next)?'View registration →':'Register for workshop →')}</div></div>`:'')+
 `<div class=split><div class=panel><div class=row><h2>${admin?'Recent registrations':'My workshops'}</h2>${go(admin?'Registrations':'Workshops','View all →','plain')}</div>${reg.slice(0,4).map(r=>`<div class=entry><span class=avatar>${esc((r.name||'Learner')[0])}</span><div><b>${esc(admin?(r.name||'Learner'):item(r.class).title)}</b><p>${esc(admin?item(r.class).title:date(item(r.class).starts))}</p></div>${badge(r.attended?'Attended':'Registered',r.attended?'green':'')}</div>`).join('')||'<p>No registrations yet.</p>'}</div><div class=panel><div class=row><h2>${admin?'Course completion':'Course progress'}</h2>${go('Courses','Courses →','plain')}</div>${cs.map(c=>{let arr=seats.filter(r=>r.class===c.id),n=admin?arr.filter(r=>r.code).length:my(c)?.step||0,m=admin?arr.length:c.total;return `<div class=entry><div><b>${esc(c.title)}</b><p>${n} / ${m} ${admin?'learners finished':'lessons finished'}</p>${meter(n,m||1)}</div></div>`}).join('')}</div></div>`}
@@ -146,9 +146,21 @@ let [page,arg]=location.hash.slice(1).split('/'),id=+arg;view=page||'Overview'
 
 if(view==='Verify'&&!data){$('#app').innerHTML='<section><a href=/><img src=primary.svg alt=GenoMaze width=170></a>'+verify(arg||'')+'</section>';if(arg)lookup();return}
 data=await request();all=data.classes;seats=data.seats;admin=data.admin
+for(const c of all)if(c.title==='Python for Biological Data'&&c.description==='Summarise sample counts and spot unusual values with short scripts.')c.description='Use Python lists to calculate the mean and range of sample counts.'
 if(!admin&&['Roster','Registrations'].includes(view))view='Overview'
 let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
 shell(content);if($('#records'))rows();if($('#result')&&arg)lookup()
-if($('.cert')){let r=seats.find(x=>x.id===id),labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','has successfully completed the '+item(r.class).kind,r.subject,r.issued,'GENOMAZE','ACADEMY'];let fields=$('.cert').querySelectorAll('text');fields.forEach((x,j)=>x.textContent=labels[j]);fields[3].setAttribute('font-size',Math.min(92,1200/(r.recipient||'Learner').length));fields[5].setAttribute('font-size',Math.min(30,1450/r.subject.length));let code=fields[8].cloneNode();code.setAttribute('x',650);code.setAttribute('font-size',16);code.textContent=r.code;$('.cert svg').append(code)}
+if($('.cert')){
+ const r=seats.find(x=>x.id===id),fields=$('.cert').querySelectorAll('text')
+ const date=new Date(r.issued+'T00:00:00Z'),day=date.getUTCDate()
+ const ordinal=day>10&&day<14?'ᵗʰ':({1:'ˢᵗ',2:'ⁿᵈ',3:'ʳᵈ'}[day%10]||'ᵗʰ')
+ const month=date.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})
+ const kind=item(r.class).kind==='workshop'?'training program cum workshop':'self-paced course'
+ const labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”','on '+day+ordinal+' '+month+'.','GENOMAZE','COURSE PROVIDER']
+ fields.forEach((x,j)=>{x.textContent=labels[j]})
+ for(const j of [3,4,5]){const el=fields[j],width=el.getComputedTextLength(),max=j===3?985:1060
+ if(width>max){el.setAttribute('textLength',max);el.setAttribute('lengthAdjust','spacingAndGlyphs')}}
+ const code=fields[8].cloneNode();code.setAttribute('x',650);code.setAttribute('font-size',16);code.textContent=r.code;$('.cert svg').append(code)
+}
 scrollTo(0,0)}
 start().catch(e=>toast(e.message))
