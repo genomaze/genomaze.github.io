@@ -46,3 +46,14 @@
 .gm-feedback{gap:24px}
 .gm-help summary{line-height:1.4}
 }
+
+/* Keep FAQ links in the text flow and give each question a full-width hit area. */
+.gm-help details{padding:0;border-bottom:1px solid #dce0e9}
+.gm-help summary{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 0;line-height:1.5;list-style:none}
+.gm-help summary::-webkit-details-marker{display:none}
+.gm-help summary::after{content:"";flex:none;width:8px;height:8px;margin:5px 5px 0 0;border:solid #bd1e33;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.gm-help details[open] summary::after{transform:translateY(5px) rotate(225deg)}
+.gm-help summary:focus-visible{outline:3px solid #3f87ff;outline-offset:2px}
+.gm-help details>p{margin:0;padding:0 0 20px;line-height:1.625;max-width:none;overflow-wrap:anywhere}
+.gm-help details[open]>summary{padding-bottom:12px}
+.gm-help details p a{display:inline;min-height:0;line-height:inherit;text-decoration:underline;text-underline-offset:3px}
