@@ -158,7 +158,7 @@ if($('.cert')){
  const ordinal=day>10&&day<14?'ᵗʰ':({1:'ˢᵗ',2:'ⁿᵈ',3:'ʳᵈ'}[day%10]||'ᵗʰ')
  const month=date.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})
  const kind=item(r.class).kind==='workshop'?'training program cum workshop':'self-paced course'
- const labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”',(sessionDate?'Conducted on ':'on ')+day+ordinal+' '+month+'.','GENOMAZE','COURSE PROVIDER']
+ const labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”',(sessionDate?'conducted on ':'on ')+day+ordinal+' '+month+'.','GENOMAZE','COURSE PROVIDER']
  fields.forEach((x,j)=>{x.textContent=labels[j]})
  for(const j of [3,4,5]){const el=fields[j],width=el.getComputedTextLength(),max=j===3?985:1060
  if(width>max){el.setAttribute('textLength',max);el.setAttribute('lengthAdjust','spacingAndGlyphs')}}
