@@ -1,7 +1,14 @@
 
 const $=q=>document.querySelector(q), D=$('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
-let data,all,seats,admin,view,filter='',timer;
-const icons={Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',Workshops:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4',Courses:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',Registrations:'M3 21v-2q0-5 6-5t6 5v2M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M16 4q6 3 0 7m1 4q5 0 5 6',Certificates:'M12 2a7 7 0 1 1 0 14a7 7 0 1 1 0-14M7 14l-1 8 6-3 6 3-1-8M9 9l2 2 4-4',Verify:'M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14M15 15l6 6',Switch:'M3 7h17l-4-4M21 17H4l4 4'}
+let data,all,seats,admin,view,filter='',timer,userEmail='',claims=[],claimsReady=true,payFilter='pending';
+const PAYMENT_CONFIG={recipientEmail:'genomaze8@gmail.com',workshopFee:'79',upiId:'',payeeName:'GenoMaze',formEndpoint:''};
+function getClaim(classId){return claims.find(c=>+c.class_id===+classId)||null}
+async function fetchClaims(){
+  const {data:rows,error}=await client.rpc('gm_list_payments')
+  if(error){claims=[];claimsReady=false;return}
+  claims=Array.isArray(rows)?rows:[];claimsReady=true
+}
+const icons={Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',Workshops:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4',Courses:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',Payments:'M3 6h18v12H3zM3 10h18M7 15h4',Registrations:'M3 21v-2q0-5 6-5t6 5v2M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M16 4q6 3 0 7m1 4q5 0 5 6',Certificates:'M12 2a7 7 0 1 1 0 14a7 7 0 1 1 0-14M7 14l-1 8 6-3 6 3-1-8M9 9l2 2 4-4',Verify:'M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14M15 15l6 6',Switch:'M3 7h17l-4-4M21 17H4l4 4'}
 function icon(x){return `<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="${icons[x]||icons.Overview}"/></svg>`}
 const btn=(label,action,cls='')=>`<button type=button class="${cls}" onclick="${action}">${label}</button>`, go=(page,label,cls)=>btn(label,`jump('${page}')`,cls)
 function jump(x){if(location.hash.slice(1)===x)load();else location.hash=x}
@@ -13,7 +20,7 @@ function toast(x){clearTimeout(timer);$('#toast').textContent=x;timer=setTimeout
 const client=window.makeClient('https://vigwokthqduhdnuyroxk.supabase.co','sb_publishable_tob8o1eUYNXrQ5WkuJ-sXQ_-cEjOubM',{auth:{flowType:'pkce',detectSessionInUrl:false}})
 const auth=client.auth, callback=location.origin+'/'
 async function request(op='read',p={}){
- if(op!=='verify'&&!(await auth.getSession()).data.session){login();throw Error('')}
+ if(op!=='verify'){const session=(await auth.getSession()).data.session;if(!session){login();throw Error('')}userEmail=session.user?.email||userEmail}
  const {data:result,error}=await client.rpc('studio_app',{op,p})
  if(error?.code==='PGRST301'){await logout();throw Error('Please sign in again.')}
  if(error)throw Error(error.code==='P0001'?error.message:'Unable to load your academy. Please retry.')
@@ -57,7 +64,7 @@ function login(mode='signin',note=''){
  }else msg.textContent=err.message
  }finally{b.disabled=false}}
 }
-async function logout(){await auth.signOut({scope:'local'});history.replaceState(null,'',location.pathname);login()}
+async function logout(){claims=[];userEmail='';claimsReady=true;payFilter='pending';await auth.signOut({scope:'local'});history.replaceState(null,'',location.pathname);login()}
 async function start(){
  const q=new URLSearchParams(location.search)
  if(location.hash.startsWith('#access_token=')){
@@ -80,15 +87,20 @@ async function mutate(op,p,msg){try{await request(op,p);D.close();await load();t
 window.onunhandledrejection=e=>toast(e.reason.message)
 onhashchange=()=>load().catch(e=>toast(e.message));onresize=art
 function shell(content){
-let tabs=admin?Object.keys(icons).slice(0,6):['Overview','Workshops','Courses','Certificates','Verify']
-$('#app').innerHTML=`<aside><img src=logo.svg alt=GenoMaze><small>${admin?'Administration':'Student portal'}</small>${tabs.map(t=>go(t,icon(t)+(t==='Verify'?'Verify ID':t),view===t?'active':'')).join('')}<div class=push></div>${btn('Sign out','logout()')}</aside><main><header><button id=toggle aria-label="Toggle menu" onclick="document.querySelector('aside').classList.toggle('show')">☰</button><img class=mobile src=primary.svg alt=GenoMaze>${badge((admin?'Admin':'Student'),'rose')}<div class=profile><span class=avatar>${esc(String(data.name||'Learner').split(' ').map(x=>x[0]).join('').slice(0,2))}</span><b>${esc(data.name)}</b></div></header><section>${content}</section></main>`;art()}
+let tabs=admin?['Overview','Workshops','Courses','Payments','Registrations','Certificates','Verify']:['Overview','Workshops','Courses','Certificates','Verify']
+const pendingCount=admin?claims.filter(c=>c.status==='pending').length:0
+const tabLabel=t=>t==='Verify'?'Verify ID':t==='Certificates'&&!admin?'My Certificates':t==='Payments'&&pendingCount?`Payments<span class=nav-count>${pendingCount}</span>`:t
+const isActive=t=>view===t||(t==='Certificates'&&['Certify','Payment'].includes(view))
+$('#app').innerHTML=`<aside><img src=logo.svg alt=GenoMaze><small>${admin?'Administration':'Student portal'}</small>${tabs.map(t=>go(t,icon(t)+tabLabel(t),isActive(t)?'active':'')).join('')}<div class=push></div>${btn('Sign out','logout()')}</aside><main><header><button id=toggle aria-label="Toggle menu" onclick="document.querySelector('aside').classList.toggle('show')">☰</button><img class=mobile src=primary.svg alt=GenoMaze>${badge((admin?'Admin':'Student'),'rose')}<div class=profile><span class=avatar>${esc(String(data.name||'Learner').split(' ').map(x=>x[0]).join('').slice(0,2))}</span><b>${esc(data.name)}</b></div></header><section>${content}</section></main>`;art()}
 function title(t,sub='',actions=''){return `<div class=row><div><h1>${esc(t)}</h1><p>${esc(sub)}</p></div><div class=actions>${actions}</div></div>`}
 function modal(t,content){D.innerHTML=`<div class=row><h2>${esc(t)}</h2>${btn('Close','D.close()')}</div>${content}<p class=error id=err role=alert></p>`;D.showModal()}
 const roster=c=>go('Roster/'+c.id,'View roster →','plain')
 function overview(){
 let ws=all.filter(c=>c.kind==='workshop'),cs=all.filter(c=>c.kind==='course'),next=ws.filter(c=>!past(c)&&c.status==='Published').sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))[0],reg=seats.filter(r=>item(r.class)?.kind==='workshop')
-let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.filter(c=>c.status==='Published').length:seats.length-reg.length,admin?'Published courses':'Courses joined'],['Workshops',ws.filter(c=>!past(c)&&c.status==='Published').length,'Upcoming events'],['Certificates',seats.filter(r=>r.code&&!r.revoked).length,'Active certificates']]
-return title(admin?'Dashboard overview':'Welcome, '+String(data.name||'Learner').split(' ')[0],admin?'Manage teaching, attendance and credentials.':'Continue your courses and see upcoming sessions.',admin?btn('+ New workshop',"edit('workshop')",'red'):go('Courses','Browse courses →','red'))+
+let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.filter(c=>c.status==='Published').length:seats.length-reg.length,admin?'Published courses':'Courses joined'],['Workshops',ws.filter(c=>!past(c)&&c.status==='Published').length,'Upcoming events'],['Certificates',admin?seats.filter(r=>r.code&&!r.revoked).length:seats.filter(r=>r.code&&!r.revoked&&getClaim(r.class)?.status==='approved').length,'Active certificates']]
+const pendingPay=admin?claims.filter(c=>c.status==='pending').length:0
+const pendingBar=admin&&pendingPay?`<div class=pay-alert><div><b>${pendingPay} payment${pendingPay===1?'':'s'} waiting for approval</b><p>Match each UTR against your PhonePe/UPI history and approve to unlock the learner’s certificate.</p></div>${go('Payments','Review payments →','red')}</div>`:''
+return title(admin?'Dashboard overview':'Welcome, '+String(data.name||'Learner').split(' ')[0],admin?'Manage teaching, payments, attendance and credentials.':'Continue your courses and see upcoming sessions.',admin?btn('+ New workshop',"edit('workshop')",'red'):go('Courses','Browse courses →','red'))+pendingBar+
 `<div class=grid>${counts.map(([t,n,l])=>`<div class=box><div class=row><span>${l}</span><div class=icon>${icon(t)}</div></div><strong>${n}</strong></div>`).join('')}</div>`+
 (next?`<div class=hero><canvas aria-hidden=true></canvas><div><small>Next live workshop</small><h2>${esc(next.title)}</h2><p>${date(next.starts)} &nbsp; · &nbsp; ${next.count} of ${next.capacity} seats filled</p>${admin?go('Roster/'+next.id,'Manage registrations →'):go('Workshops',my(next)?'View registration →':'Register for workshop →')}</div></div>`:'')+
 `<div class=split><div class=panel><div class=row><h2>${admin?'Recent registrations':'My workshops'}</h2>${go(admin?'Registrations':'Workshops','View all →','plain')}</div>${reg.slice(0,4).map(r=>`<div class=entry><span class=avatar>${esc((r.name||'Learner')[0])}</span><div><b>${esc(admin?(r.name||'Learner'):item(r.class).title)}</b><p>${esc(admin?item(r.class).title:date(item(r.class).starts))}</p></div>${badge(r.attended?'Attended':'Registered',r.attended?'green':'')}</div>`).join('')||'<p>No registrations yet.</p>'}</div><div class=panel><div class=row><h2>${admin?'Course completion':'Course progress'}</h2>${go('Courses','Courses →','plain')}</div>${cs.map(c=>{let arr=seats.filter(r=>r.class===c.id),n=admin?arr.filter(r=>r.code).length:my(c)?.step||0,m=admin?arr.length:c.total;return `<div class=entry><div><b>${esc(c.title)}</b><p>${n} / ${m} ${admin?'learners finished':'lessons finished'}</p>${meter(n,m||1)}</div></div>`}).join('')}</div></div>`}
@@ -97,8 +109,8 @@ let w=kind==='workshop'
 if(w&&!admin&&!all.some(c=>c.kind===kind))return title('Workshops','Registration opens here when a workshop is published.')
 return title(view,w?'All times are in India Standard Time.':'Each lesson ends with a knowledge check.',admin?btn('+ New '+kind,`edit('${kind}')`,'red'):'')+
 `<div class=cards>${all.filter(c=>c.kind===kind).map(c=>{
-let s=my(c),id=c.id,actions=admin?btn('Edit',`edit('${kind}',${id})`)+(w?roster(c):btn('Duplicate',`edit('course',${id},true)`)):w?s?s.code?go('Award/'+s.id,'Certificate →'):past(c)?badge('Registered'):btn('Cancel registration',`confirmCancel(${id})`):past(c)?badge('Closed'):c.capacity<=c.count?badge('Full'):btn('Register →',`register(${id})`,'red'):s?.code?go('Award/'+s.id,'View certificate →','dark'):btn(s?'Resume lesson →':'Start course →',`study(${id})`,'dark')
-return `<div class=panel><div class=row>${badge(admin?c.status:s?'Enrolled':w?'Live workshop':'Self-paced',c.status==='Published'?'green':'')}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed'}</p>${w?meter(c.count,c.capacity):''}${w&&s&&c.meeting&&c.status==='Published'?'<a href="'+esc(c.meeting)+'" target="_blank" rel="noopener">Meeting link ↗</a>':''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
+let s=my(c),id=c.id,cl=s&&getClaim(id),actions=admin?btn('Edit',`edit('${kind}',${id})`)+(w?roster(c):btn('Duplicate',`edit('course',${id},true)`)):w?s?s.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Certify/'+id,cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate · ₹79 →',cl?.status==='approved'?'dark':'red'):past(c)?badge('Registered'):btn('Cancel registration',`confirmCancel(${id})`):past(c)?badge('Closed'):c.capacity<=c.count?badge('Full'):btn('Join free →',`register(${id})`,'red'):s?.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Certify/'+id,cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate · ₹79 →',cl?.status==='approved'?'dark':'red'):btn(s?'Resume lesson →':'Start free course →',`study(${id})`,'dark')
+return `<div class=panel><div class=row>${badge(admin?c.status:s?(s.code?'Completed':'Enrolled'):'Free',admin?(c.status==='Published'?'green':''):(s?'green':'green'))}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons · Free'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed · Certificate ₹79 after quiz'}</p>${w?meter(c.count,c.capacity):''}${w&&s&&c.meeting&&c.status==='Published'?'<a href="'+esc(c.meeting)+'" target="_blank" rel="noopener">Meeting link ↗</a>':''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
 
 function field(label,n,v='',type='text',attrs=''){return `<label>${label}${type==='area'?`<textarea name="${n}" required ${attrs}>${esc(v)}</textarea>`:`<input type="${type}" name="${n}" required value="${esc(v)}" ${attrs}>`}</label>`}
 function unit(l={}){return `<fieldset><legend>Lesson & quiz</legend>${field('Lesson title','lt',l.title)}${field('Lesson content','lb',l.body,'area') }${field('Question','q',l.question)}${[0,1,2].map(i=>field('Option '+(i+1),'o'+i,l.options?.[i])).join('')}<label>Correct answer<select name=correct>${[0,1,2].map(i=>`<option value="${i}" ${i==l.correct?'selected':''}>Option ${i+1}</option>`).join('')}</select></label><div class=actions>${btn('Move up','up(this)')+btn('Remove','this.closest(\'fieldset\').remove()','plain')}</div></fieldset>`}
@@ -109,18 +121,18 @@ modal((dup?'Duplicate ':id?'Edit ':'New ')+kind,`<form>${field('Title','title',(
 ${w?field('Start date and time · IST','starts',c.starts?new Date(Date.parse(c.starts)+19800000).toISOString().slice(0,16):'','datetime-local')+field('Seats','capacity',c.capacity||25,'number','min=1 max=9999')+field('Meeting URL','meeting',c.meeting,'url','pattern="https://.+"'):`<p>Changing lessons after learners make progress requires a duplicate course.</p><div id=units>${(c.lessons||[{}]).map(unit).join('')}</div>${btn('+ Add lesson',"document.querySelector('#units').insertAdjacentHTML('beforeend',unit())")}`}
 <label>Visibility<select name=status>${['Draft','Published','Archived'].map(x=>`<option ${x===(dup?'Draft':c.status)?'selected':''}>${x}</option>`).join('')}</select></label><p>Published items are visible to students.</p><button class=red>Save ${kind}</button></form>`)
 $('form').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),p=Object.fromEntries(f);p.kind=kind;p.id=dup?null:id;if(w)p.starts+='+05:30';p.lessons=f.getAll('lt').map((title,i)=>({title,body:f.getAll('lb')[i],question:f.getAll('q')[i],options:[0,1,2].map(j=>f.getAll('o'+j)[i]),correct:f.getAll('correct')[i]}));mutate('save',p,'Catalogue updated.')}}
-function register(id){let c=item(id);modal('Confirm registration',`<p>${esc(c.title)} · ${date(c.starts)}</p><p>Reserve one seat for ${esc(data.name)}. Your registration will appear in My workshops.</p>${btn('Confirm seat',`mutate('join',{id:${id}},'Registration confirmed')`,'red')}`)}
+function register(id){let c=item(id);modal('Join free workshop',`<p><strong>${esc(c.title)}</strong> · ${date(c.starts)}</p><p>Reserve a <strong>free</strong> seat for ${esc(data.name)}. No payment is required to join. After completing the session and quiz, you can unlock an optional verifiable certificate for <strong>₹79</strong>.</p>${btn('Confirm free seat',`mutate('join',{id:${id}},'Free seat reserved!')`,'red')}`)}
 function confirmCancel(id){modal('Release your seat?',btn('Cancel registration',`mutate('cancel',{id:${id}},'Registration cancelled')`,'red'))}
 async function study(id){if(!my(item(id)))await request('join',{id});jump('Study/'+id)}
 function learner(id){
 let c=item(id),r=c&&my(c);if(!r)return catalog('course')
-if(r.code)return award(r.id)
+if(r.code){const cl=getClaim(id);return cl?.status==='approved'?award(r.id):certifyView(id)}
 let l=c.lessons[r.step]
 return title(c.title,'Lesson '+(r.step+1)+' of '+c.total)+meter(r.step,c.total)+`<div class=panel><h2>${esc(l.title)}</h2><div class=lesson>${esc(l.body)}</div><h3>${esc(l.question)}</h3>${l.options.map((v,k)=>btn(esc(v),`grade(${id},${r.step},${k})`,'answer')).join('')}<p id=reply role=status></p></div>`}
 async function grade(id,step,choice){
 let d=await request('answer',{id,step,choice});if(!d.ok){$('#reply').textContent='Try again. Review the example above.';return}
 let seat=d.seats.find(r=>r.class===id&&r.mine)
-if(seat.code){jump('Award/'+seat.id);toast('Course complete. Certificate issued.')}else{await load();toast('Correct. Progress saved.')}}
+if(seat.code){jump('Certify/'+id);toast('Quiz passed! Unlock your certificate for ₹79.')}else{await load();toast('Correct. Progress saved.')}}
 function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Confirm attendance and completion of the hands-on tasks to issue the certificate?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'The learner can immediately download their certificate.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
 function records(cert,id){
 let c=item(id)
@@ -138,18 +150,168 @@ return `<div class=entry><div><b>${esc(r.name||'Learner')}</b><p>${esc(admin?r.e
 function award(id){
 let r=seats.find(x=>x.id===id&&x.code);if(!r)return '<p>Certificate unavailable.</p>'
 if(r.revoked)return title('Certificate revoked',r.code)
+if(!admin&&getClaim(r.class)?.status!=='approved')return certifyView(r.class)
 return `<div class=noPrint>${title('Certificate of completion',r.code,btn('Print / Save PDF','print()','dark')+go('Verify/'+r.code,'Verify ID'))}</div><div class="panel cert">${template}</div>`}
 function verify(code){return title('Certificate verification','Check a certificate against the GenoMaze registry.')+`<form class=panel onsubmit="event.preventDefault();lookup()">${field('Certificate ID','code',code)}<button class=red>Verify certificate</button><div id=result role=status></div></form>`}
 async function lookup(){let r=await request('verify',{code:$('input').value});$('#result').innerHTML=!r.code?'<p>No matching record.</p>':r.revoked?'<p class=error>Revoked · This certificate is no longer valid.</p>':`<div class=panel>${badge('Verified','green')}<h2>${esc(r.recipient)}</h2><p>${esc(r.subject)} · ${esc(r.issued)}</p></div>`}
+function myCertificates(){
+const earned=seats.filter(r=>r.code&&!r.revoked&&item(r.class))
+const cards=earned.map(r=>{
+const c=item(r.class),cl=getClaim(c.id),approved=cl?.status==='approved',pending=cl?.status==='pending',rejected=cl?.status==='rejected'
+const pill=approved?badge('Verified & Issued','green'):pending?badge('Pending verification','amber'):rejected?badge('Needs attention','rose'):badge('Quiz passed · ₹79','rose')
+const titleText=cl?.class_title||c.title
+const summary=pending?`Certificate Claim — ${titleText}\nFull Name: ${cl.name}\nEmail: ${cl.email}\nAmount Paid: ₹${cl.amount}\nUTR / Ref ID: ${cl.utr}`:''
+const mailHref=pending?`mailto:${PAYMENT_CONFIG.recipientEmail}?subject=${encodeURIComponent(`Certificate Claim: ${titleText} (${cl.name})`)}&body=${encodeURIComponent(summary+'\n\n(Optional: attach your payment screenshot)')}`:''
+return `<article class="panel cert-item">
+<div class=row>${pill}<span class=meta>${esc(c.kind==='workshop'?'Workshop':'Course')}</span></div>
+<h2>${esc(c.title)}</h2>
+${pending?`<p class=cert-meta>UTR: <code>${esc(cl.utr)}</code> · Amount: <strong>₹${esc(cl.amount)}</strong> · Usually verified within 24 hours.</p><div class=actions><a class=dark href="${mailHref}">Send email proof ↗</a><button type=button class=plain data-copy="${esc(summary)}" onclick="copyText(this.dataset.copy,this)">Copy details</button></div>`
+:approved?`<p class=cert-meta>Certificate ID: <code>${esc(r.code)}</code></p><div class=actions>${go('Award/'+r.id,'View & Download PDF →','dark')}${go('Verify/'+r.code,'Verify ID')}</div>`
+:rejected?`<p class=cert-meta>${esc(cl.note||'We could not verify UTR '+cl.utr+'. Please double-check your receipt and submit again.')}</p><div class=actions>${go('Certify/'+c.id,'Resubmit UTR →','red')}</div>`
+:`<p class=cert-meta>Your learning is free. Unlock your official verifiable GenoMaze certificate for <strong>₹${PAYMENT_CONFIG.workshopFee}</strong>.</p><div class=actions>${go('Certify/'+c.id,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red')}</div>`}
+</article>`}).join('')
+return title('My Certificates','Complete a free course or workshop, pass the quiz, and unlock your verified certificate for ₹79.',go('Verify','Verify ID →'))+
+(!claimsReady?`<div class=panel><p>Payment tracking is not connected in Supabase yet. Please try again later or email <a href="mailto:${PAYMENT_CONFIG.recipientEmail}" class=inline-link>${PAYMENT_CONFIG.recipientEmail}</a>.</p></div>`:'')+
+(cards?`<div class=cert-grid>${cards}</div>`:`<div class="panel empty-state"><h2>No certificates yet</h2><p>Join any class for free and pass the quiz — your certificate option will appear right here.</p><div class=actions>${go('Courses','Browse free courses →','red')}${go('Workshops','Live workshops →')}</div></div>`)}
+async function copyText(text,el){try{await navigator.clipboard.writeText(text);const prev=el.textContent;el.textContent='Copied ✓';setTimeout(()=>el.textContent=prev,2000)}catch{toast('Copy manually from the summary')}}
+function certifyView(id){
+const c=item(id)||all.find(x=>x.kind==='workshop'||x.kind==='course')
+if(!c)return myCertificates()
+const cl=getClaim(c.id),s=my(c)
+const stepBack=go('Certificates','← Back to My Certificates','plain')
+if(cl?.status==='approved'&&s?.code)return award(s.id)
+const pending=cl?.status==='pending',rejected=cl?.status==='rejected'
+return `<div class=pay-wrap>${stepBack}
+<div class=cert-banner>
+<span class=check-circle><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
+<div><small>Congratulations — Completed</small><h1>${esc(c.title)}</h1><p>Your learning is free. Unlock your official, verifiable GenoMaze certificate for a one-time fee of <strong>₹${PAYMENT_CONFIG.workshopFee}</strong>.</p></div>
+<div class=price-tag>₹${PAYMENT_CONFIG.workshopFee}</div>
+</div>
+${rejected?`<div class=pay-reject-note><b>Previous UTR could not be verified:</b> ${esc(cl.note||'Please double-check your UPI receipt and submit the correct UTR.')}</div>`:''}
+<div class=pay-grid>
+<div class=pay-qr>
+<div class=pay-fee>Scan &amp; pay ₹${PAYMENT_CONFIG.workshopFee}</div>
+<img src="../payment-qr.png?v=clean" width="543" height="543" alt="GenoMaze UPI QR code">
+<p class=pay-payee>GenoMaze UPI</p>
+<p class=pay-sub>PhonePe · GPay · Paytm · Any UPI app</p>
+<div class=pay-qr-actions>
+<a id=upi-deep-link class=red href=# style="display:none;width:100%">Pay ₹${PAYMENT_CONFIG.workshopFee} with UPI app ↗</a>
+<a class=pay-qr-link href="../payment-qr.png" download="GenoMaze-UPI-QR.png">Download QR image ↓</a>
+</div>
+</div>
+<div class="panel pay-card">
+<h2>Complete certification</h2>
+<div class=order-box><span>${esc(c.title)}</span><strong>₹${PAYMENT_CONFIG.workshopFee}</strong></div>
+<div class=attendee-chip><div><span>Issuing to</span><b>${esc(cl?.name||data.name||'Learner')}</b> · ${esc(cl?.email||userEmail||'')}</div><button type=button class=edit-link onclick="toggleDetails()">Edit</button></div>
+<form id=claim-form class=pay-form data-class-id="${c.id}" data-title="${esc(c.title)}" data-kind="${esc(c.kind||'course')}" ${pending?'hidden':''}>
+<div id=extra-fields class=pay-row hidden>
+<label>Full name *<input id=cert-name name=name type=text required value="${esc(cl?.name||data.name||'')}" placeholder="Exact spelling for certificate"></label>
+<label>Email address *<input id=cert-email name=email type=email required value="${esc(cl?.email||userEmail||'')}" placeholder="you@example.com"></label>
+</div>
+<label>UTR / Transaction Reference ID *<input id=cert-utr name=utr type=text required minlength=8 maxlength=22 pattern="[A-Za-z0-9]{8,22}" value="${rejected?'':esc(cl?.utr||'')}" placeholder="12-digit UPI reference number"><span class=pay-hint>After paying ₹${PAYMENT_CONFIG.workshopFee}, paste the 12-digit UTR / UPI Ref No. from your receipt.</span></label>
+<button id=claim-submit class=red type=submit>${rejected?'Resubmit':'Submit'} payment (₹${PAYMENT_CONFIG.workshopFee}) →</button>
+</form>
+<div id=claim-status class=pay-status ${pending?'':'hidden'}></div>
+<p class=pay-footnote>Every UTR is verified against our UPI statement before issuing your certificate on <strong>My Certificates</strong> (usually within 24 hours). <a href="#Courses" class=inline-link>Maybe later</a></p>
+</div>
+</div></div>`}
+function toggleDetails(){const el=$('#extra-fields');if(el)el.hidden=!el.hidden}
+function renderClaimStatus(status,d){
+const titleText=d.class_title||d.workshop||''
+const summary=`Certificate Claim — ${titleText}\nFull Name: ${d.name}\nEmail: ${d.email}\nAmount Paid: ₹${d.amount}\nUTR / Ref ID: ${d.utr}`
+const subject=encodeURIComponent(`Certificate Claim: ${titleText} (${d.name})`)
+const body=encodeURIComponent(summary+'\n\n(Optional: attach your payment screenshot)')
+status.className='pay-status';status.hidden=false
+status.innerHTML='<h3>Payment submitted — pending verification</h3><p>Your claim is saved and now visible in the GenoMaze Admin queue. You can also send your screenshot by email for faster approval.</p><pre class=pay-summary></pre>'
+status.querySelector('.pay-summary').textContent=summary
+const actions=document.createElement('div');actions.className='pay-status-actions'
+const mail=document.createElement('a');mail.className='red';mail.href=`mailto:${PAYMENT_CONFIG.recipientEmail}?subject=${subject}&body=${body}`;mail.textContent='Send email proof ↗'
+const copy=document.createElement('button');copy.type='button';copy.className='pay-copy';copy.textContent='Copy details';copy.onclick=()=>copyText(summary,copy)
+const mine=go('Certificates','Go to My Certificates →','dark')
+actions.append(mail,copy);status.append(actions);status.insertAdjacentHTML('beforeend','<div class=status-next>'+mine+'</div>')}
+function initPayment(){
+const f=$('#claim-form'),status=$('#claim-status'),submitBtn=$('#claim-submit')
+if(!f)return
+const cid=+f.dataset.classId,titleText=f.dataset.title,kind=f.dataset.kind,existing=getClaim(cid)
+if(!f.name.value.trim()||!f.email.value.trim()){const extra=$('#extra-fields');if(extra)extra.hidden=false}
+if(existing?.status==='pending')renderClaimStatus(status,existing)
+if(PAYMENT_CONFIG.upiId){const u=new URLSearchParams({pa:PAYMENT_CONFIG.upiId,pn:PAYMENT_CONFIG.payeeName,cu:'INR',am:PAYMENT_CONFIG.workshopFee,tn:'GenoMaze Certificate'});const link=$('#upi-deep-link');link.href='upi://pay?'+u.toString();link.style.display='inline-flex'}
+f.onsubmit=async e=>{
+e.preventDefault();if(!f.name.value.trim()||!f.email.value.trim()){const extra=$('#extra-fields');if(extra)extra.hidden=false}if(!f.reportValidity())return
+submitBtn.disabled=true;submitBtn.textContent='Submitting…'
+try{
+  const {data:row,error}=await client.rpc('gm_submit_payment',{p_class_id:cid,p_class_title:titleText,p_class_kind:kind,p_name:f.name.value.trim(),p_email:f.email.value.trim(),p_utr:f.utr.value.trim()})
+  if(error)throw Error(error.message||'Could not save payment claim. Please try again.')
+  claims=[row,...claims.filter(c=>+c.class_id!==cid)]
+  claimsReady=true;f.hidden=true
+  renderClaimStatus(status,row)
+  toast('Payment claim submitted! Pending admin verification.')
+}catch(err){toast(err.message)}
+finally{submitBtn.disabled=false;submitBtn.textContent='Submit payment (₹'+PAYMENT_CONFIG.workshopFee+') →'}}}
+function adminPayments(){
+if(!claimsReady){
+  return title('Payments','Verify UPI UTR claims and unlock learner certificates.')+
+  `<div class="panel empty-state"><h2>Supabase setup required</h2><p>Run <code>supabase/payment_claims.sql</code> in your Supabase Dashboard → SQL Editor to enable live payment claims and approvals.</p><div class=actions>${btn('Retry connection','load()','red')}</div></div>`
+}
+const pending=claims.filter(c=>c.status==='pending').length
+const approved=claims.filter(c=>c.status==='approved').length
+const rejected=claims.filter(c=>c.status==='rejected').length
+const revenue=claims.filter(c=>c.status==='approved').reduce((s,c)=>s+(+c.amount||0),0)
+const counts=[['Pending',pending,'Awaiting check'],['Approved',approved,'Certificates unlocked'],['Rejected',rejected,'Needs resubmit'],['Revenue','₹'+revenue,'Verified UPI']]
+return title('Payments','Verify each 12-digit UTR against your PhonePe/UPI statement before approving.',btn('Refresh','load()'))+
+`<div class=grid>${counts.map(([t,n,l])=>`<div class=box><div class=row><span>${l}</span><div class=icon>${icon(t==='Approved'?'Certificates':'Payments')}</div></div><strong>${n}</strong></div>`).join('')}</div>`+
+`<div class=pay-toolbar><div class=pay-pills>${['pending','approved','rejected','all'].map(k=>`<button type=button data-filter="${k}" class="pay-pill ${payFilter===k?'active':''}" onclick="payFilter='${k}';renderPaymentRows()">${k[0].toUpperCase()+k.slice(1)} (${k==='all'?claims.length:claims.filter(c=>c.status===k).length})</button>`).join('')}</div><input aria-label="Search payments" placeholder="Search name, email, class or UTR" id=pay-find oninput="renderPaymentRows()"></div>`+
+`<div class=panel id=pay-rows></div>`}
+function renderPaymentRows(){
+const root=$('#pay-rows');if(!root)return
+document.querySelectorAll('.pay-pill').forEach(p=>p.classList.toggle('active',p.dataset.filter===payFilter))
+const q=($('#pay-find')?.value||'').toLowerCase().trim()
+const list=claims.filter(c=>{
+  if(payFilter!=='all'&&c.status!==payFilter)return false
+  if(!q)return true
+  return [c.name,c.email,c.class_title,c.utr,c.note].join(' ').toLowerCase().includes(q)
+})
+if(!list.length){root.innerHTML=`<p class=pay-empty>No ${payFilter==='all'?'':payFilter+' '}payment claims match your filter.</p>`;return}
+root.innerHTML=`<b class=pay-count>${list.length} payment${list.length===1?'':'s'}</b>`+list.map(c=>{
+  const st=c.status==='approved'?badge('Approved','green'):c.status==='rejected'?badge('Rejected','rose'):badge('Pending','amber')
+  const when=c.created_at?new Date(c.created_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'})+' IST':''
+  const actions=c.status==='pending'
+    ?btn('Approve & issue','reviewPayment('+c.id+",'approved')",'red')+btn('Reject','openReject('+c.id+')')
+    :c.status==='approved'
+    ?btn('Move to pending','openResetPayment('+c.id+')','plain')
+    :btn('Approve anyway','reviewPayment('+c.id+",'approved')",'dark')
+  return `<div class=pay-admin-row>
+    <div class=pay-admin-main><b>${esc(c.name)}</b><p>${esc(c.email)}</p></div>
+    <div class=pay-admin-class><b>${esc(c.class_title)}</b><p>${esc(c.class_kind==='workshop'?'Workshop':'Course')}${when?' · '+esc(when):''}</p></div>
+    <div class=pay-admin-utr><code>${esc(c.utr)}</code><button type=button class=plain data-copy="${esc(c.utr)}" onclick="copyText(this.dataset.copy,this)">Copy UTR</button></div>
+    <div class=pay-admin-amt><strong>₹${esc(c.amount)}</strong>${st}</div>
+    <div class=pay-admin-actions>${actions}</div>
+    ${c.note?`<p class=pay-admin-note>Note: ${esc(c.note)}</p>`:''}
+  </div>`}).join('')}
+async function reviewPayment(id,status,note=null){
+  try{
+    const {error}=await client.rpc('gm_review_payment',{p_claim_id:id,p_status:status,p_note:note})
+    if(error)throw Error(error.message)
+    if(D.open)D.close()
+    await load()
+    toast(status==='approved'?'Payment approved — certificate unlocked!':status==='rejected'?'Payment rejected. Learner can resubmit a UTR.':'Payment moved back to pending.')
+  }catch(e){if(D.open&&$('#err'))$('#err').textContent=e.message;else toast(e.message)}}
+function openReject(id){
+  const c=claims.find(x=>x.id===id);if(!c)return
+  modal('Reject payment claim',`<p><strong>${esc(c.name)}</strong> · UTR <code>${esc(c.utr)}</code> (₹${esc(c.amount)})</p><form onsubmit="event.preventDefault();reviewPayment(${id},'rejected',this.note.value)"><label>Reason shown to learner (optional)<textarea name=note maxlength=240 placeholder="e.g. UTR not found in PhonePe statement. Please check your receipt and resubmit."></textarea></label><button class=red>Reject claim</button></form>`)}
+function openResetPayment(id){
+  const c=claims.find(x=>x.id===id);if(!c)return
+  modal('Move payment back to pending?',`<p><strong>${esc(c.name)}</strong> · ${esc(c.class_title)}</p><p>The learner’s certificate download will be locked again until you re-approve.</p>${btn('Move to pending',`reviewPayment(${id},'pending')`,'red')}`)}
 async function load(){
 let [page,arg]=location.hash.slice(1).split('/'),id=+arg;view=page||'Overview'
 
 if(view==='Verify'&&!data){$('#app').innerHTML='<section><a href=/><img src=primary.svg alt=GenoMaze width=170></a>'+verify(arg||'')+'</section>';if(arg)lookup();return}
 data=await request();all=data.classes;seats=data.seats;admin=data.admin
+await fetchClaims()
 for(const c of all)if(c.title==='Python for Biological Data'&&c.description==='Summarise sample counts and spot unusual values with short scripts.')c.description='Use Python for processing biological sequences and training machine learning models on omics datasets.'
-if(!admin&&['Roster','Registrations'].includes(view))view='Overview'
-let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
-shell(content);if($('#records'))rows();if($('#result')&&arg)lookup()
+if(!admin&&['Roster','Registrations','Payments'].includes(view))view='Overview'
+let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Payments'&&admin?adminPayments():(view==='Certify'||view==='Payment')?certifyView(id):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):view==='Certificates'&&!admin?myCertificates():['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
+shell(content);if($('#records'))rows();if($('#pay-rows'))renderPaymentRows();if($('#result')&&arg)lookup();if($('#claim-form'))initPayment()
 if($('.cert')){
  const r=seats.find(x=>x.id===id),fields=$('.cert').querySelectorAll('text')
  const workshop=item(r.class).kind==='workshop'
