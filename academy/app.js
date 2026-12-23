@@ -128,7 +128,7 @@ function shell(content){
 let tabs=admin?['Overview','Workshops','Courses','Quizzes','Payments','Registrations','Certificates','Verify']:['Overview','Workshops','Courses','Quizzes','Certificates','Verify']
 const pendingCount=admin?claims.filter(c=>c.status==='pending').length:0
 const tabLabel=t=>t==='Verify'?'Verify ID':t==='Certificates'&&!admin?'My Certificates':t==='Payments'&&pendingCount?`Payments<span class=nav-count>${pendingCount}</span>`:t
-const isActive=t=>view===t||(t==='Certificates'&&['Certify','Payment'].includes(view))||(t==='Quizzes'&&['Quiz','QuizPreview'].includes(view))
+const isActive=t=>view===t||(t==='Certificates'&&['Certify','Payment'].includes(view))||(t==='Quizzes'&&['Quiz','QuizPreview','QuizEdit'].includes(view))
 $('#app').innerHTML=`<aside><img src=logo.svg alt=GenoMaze><small>${admin?'Administration':'Student portal'}</small>${tabs.map(t=>go(t,icon(t)+tabLabel(t),isActive(t)?'active':'')).join('')}<div class=push></div>${btn('Sign out','logout()')}</aside><main><header><button id=toggle aria-label="Toggle menu" onclick="document.querySelector('aside').classList.toggle('show')">☰</button><img class=mobile src=primary.svg alt=GenoMaze>${badge((admin?'Admin':'Student'),'rose')}<div class=profile><span class=avatar>${esc(String(data.name||'Learner').split(' ').map(x=>x[0]).join('').slice(0,2))}</span><b>${esc(data.name)}</b></div></header><section>${content}</section></main>`;art()}
 function title(t,sub='',actions=''){return `<div class=row><div><h1>${esc(t)}</h1><p>${esc(sub)}</p></div><div class=actions>${actions}</div></div>`}
 function modal(t,content){D.innerHTML=`<div class=row><h2>${esc(t)}</h2>${btn('Close','D.close()')}</div>${content}<p class=error id=err role=alert></p>`;D.showModal()}
@@ -347,15 +347,15 @@ if(!quizzesReady){
   `<div class="panel empty-state"><h2>Supabase setup required</h2><p>${admin?'Run <code>supabase/quizzes.sql</code> in your Supabase Dashboard → SQL Editor to enable standalone quizzes and seed “Git and GitHub for Reproducible Analysis” as a Draft.':'Quizzes are not available right now. Please check back soon.'}</p>${admin?`<div class=actions>${btn('Retry connection','load()','red')}</div>`:''}</div>`
 }
 if(!quizzes.length){
-  return title('Quizzes','Check your understanding and unlock certification after passing.')+
-  `<div class="panel empty-state"><h2>No quizzes yet</h2><p>${admin?'Run <code>supabase/quizzes.sql</code> to add the draft quiz.':'No published quizzes are available yet.'}</p></div>`
+  return title('Quizzes','Check your understanding and unlock certification after passing.',admin?go('QuizEdit','+ New quiz','red'):'')+
+  `<div class="panel empty-state"><h2>No quizzes yet</h2><p>${admin?'Create your first quiz using the button above.':'No published quizzes are available yet.'}</p></div>`
 }
-return title('Quizzes',admin?'Review drafts before publishing. Learners only see Published quizzes.':'Timed assessments · Pass to unlock your optional ₹79 certificate.')+
+return title('Quizzes',admin?'Create, edit and preview drafts before publishing. Learners only see Published quizzes.':'Timed assessments · Pass to unlock your optional ₹79 certificate.',admin?go('QuizEdit','+ New quiz','red'):'')+
 `<div class=cards>${quizzes.map(q=>{
   const best=q.best_attempt,cl=getClaim(q.id)
   const pill=admin?badge(q.status,q.status==='Published'?'green':q.status==='Draft'?'amber':''):cl?.status==='approved'?badge('Certified','green'):best?.passed?badge('Passed · '+best.score+'/'+best.total,'green'):badge(q.level,'')
   const actions=admin
-    ?go('QuizPreview/'+q.id,'Preview →','dark')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish',`setQuizStatus(${q.id},'Published')`,'red'))
+    ?go('QuizEdit/'+q.id,'Edit','dark')+go('QuizPreview/'+q.id,'Preview →')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish',`setQuizStatus(${q.id},'Published')`,'red'))
     :best?.passed
       ?(cl?.status==='approved'?go('Certificates','My Certificates →','dark'):go('Certify/'+q.id,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red'))+go('Quiz/'+q.id,'Retake quiz')
       :go('Quiz/'+q.id,best?'Retake quiz →':'Start quiz →','red')
@@ -381,13 +381,106 @@ function quizPreview(id){
   const q=quizById(id)
   if(!admin||!q)return quizzesCatalog()
   const letters=['A','B','C','D']
-  return title(q.title,`${q.status} preview · ${q.total} questions · Level: ${q.level} · Pass: ${q.pass_mark}/${q.total*q.marks_per_question} · ${q.time_limit_minutes} min · ${q.shuffle_options?'Shuffle options':'Fixed order'}`,go('Quizzes','← Back to Quizzes')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish quiz',`setQuizStatus(${q.id},'Published')`,'red')))+
+  return title(q.title,`${q.status} preview · ${q.total} questions · Level: ${q.level} · Pass: ${q.pass_mark}/${q.total*q.marks_per_question} · ${q.time_limit_minutes} min · ${q.shuffle_options?'Shuffle options':'Fixed order'}`,go('Quizzes','← Back to Quizzes')+go('QuizEdit/'+q.id,'Edit quiz','dark')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish quiz',`setQuizStatus(${q.id},'Published')`,'red')))+
   `<div class=quiz-list>${q.questions.map((item,i)=>`<div class="panel quiz-q">
     <div class=row><span class=quiz-num>Question ${i+1}</span>${badge('1 mark','')}</div>
     <h3>${esc(item.question)}</h3>
     <ul class=quiz-opts>${item.options.map((opt,j)=>`<li class="${j===item.correct?'is-correct':''}"><b>${letters[j]||j+1}.</b><span>${esc(opt)}</span>${j===item.correct?badge('Correct','green'):''}</li>`).join('')}</ul>
     <p class=quiz-exp><strong>Explanation:</strong> ${esc(item.explanation||'')}</p>
   </div>`).join('')}</div>`
+}
+function quizQuestionBlock(it={},idx=0){
+  const opts=Array.isArray(it.options)?it.options:['','','',''],letters=['A','B','C','D']
+  return `<fieldset class=quiz-edit-q>
+    <legend>Question ${idx+1}</legend>
+    <label>Question text *<textarea name=qq required placeholder="Enter the question">${esc(it.question||'')}</textarea></label>
+    <div class=quiz-edit-opts>${[0,1,2,3].map(j=>`<label>Option ${letters[j]} *<input name="qo${j}" required value="${esc(opts[j]||'')}" placeholder="Option ${letters[j]}"></label>`).join('')}</div>
+    <div class=pay-row>
+      <label>Correct answer *<select name=qc>${[0,1,2,3].map(j=>`<option value="${j}" ${+it.correct===j?'selected':''}>Option ${letters[j]}</option>`).join('')}</select></label>
+      <label>Explanation *<input name=qe required value="${esc(it.explanation||'')}" placeholder="Why this answer is correct"></label>
+    </div>
+    <div class=actions>${btn('Move up','moveQuizQ(this,-1)')}${btn('Move down','moveQuizQ(this,1)')}${btn('Remove','removeQuizQ(this)','plain')}</div>
+  </fieldset>`
+}
+function renumberQuizQ(){document.querySelectorAll('#quiz-questions-list .quiz-edit-q legend').forEach((el,i)=>el.textContent='Question '+(i+1))}
+function addQuizQ(){
+  const list=$('#quiz-questions-list');if(!list)return
+  list.insertAdjacentHTML('beforeend',quizQuestionBlock({},list.children.length))
+  renumberQuizQ()
+  list.lastElementChild?.querySelector('textarea')?.focus()
+}
+function moveQuizQ(b,dir){
+  const f=b.closest('fieldset'),sib=dir<0?f.previousElementSibling:f.nextElementSibling
+  if(!sib)return
+  if(dir<0)sib.before(f);else sib.after(f)
+  renumberQuizQ()
+}
+function removeQuizQ(b){
+  const list=$('#quiz-questions-list')
+  if(list&&list.children.length<=1){toast('Keep at least 1 question.');return}
+  b.closest('fieldset')?.remove();renumberQuizQ()
+}
+function quizEditor(id){
+  const q=(id&&quizById(id))||{title:'',description:'',level:'medium',pass_mark:1,marks_per_question:1,time_limit_minutes:20,shuffle_options:true,show_explanations:true,status:'Draft',questions:[{}]}
+  return title(q.id?'Edit quiz':'New quiz','Add or edit questions, options, correct answers and explanations.',go('Quizzes','← Back to Quizzes'))+
+  `<form id=quiz-editor-form data-id="${q.id||''}">
+    <div class=panel>
+      <h2>Quiz details &amp; settings</h2>
+      <label>Title *<input name=title required minlength=3 maxlength=160 value="${esc(q.title)}" placeholder="e.g. Git and GitHub for Reproducible Analysis"></label>
+      <label>Description<textarea name=description maxlength=600 placeholder="Short summary shown to learners">${esc(q.description||'')}</textarea></label>
+      <div class=quiz-settings-grid>
+        <label>Level<select name=level>${['beginner','medium','advanced'].map(l=>`<option value="${l}" ${q.level===l?'selected':''}>${l[0].toUpperCase()+l.slice(1)}</option>`).join('')}</select></label>
+        <label>Marks per question<input name=marks type=number min=1 max=100 required value="${q.marks_per_question||1}"></label>
+        <label>Pass mark<input name=pass_mark type=number min=1 max=500 required value="${q.pass_mark||1}"></label>
+        <label>Time limit (min)<input name=time_limit type=number min=1 max=180 required value="${q.time_limit_minutes||20}"></label>
+        <label>Visibility<select name=status>${['Draft','Published','Archived'].map(s=>`<option ${q.status===s?'selected':''}>${s}</option>`).join('')}</select></label>
+      </div>
+      <div class=quiz-toggles>
+        <label class=quiz-check><input type=checkbox name=shuffle ${q.shuffle_options!==false?'checked':''}><span>Shuffle question options for learners</span></label>
+        <label class=quiz-check><input type=checkbox name=explain ${q.show_explanations!==false?'checked':''}><span>Show correct answers and explanations after submission</span></label>
+      </div>
+    </div>
+    <div id=quiz-questions-list class=quiz-list style="margin-top:18px">${(q.questions?.length?q.questions:[{}]).map((it,i)=>quizQuestionBlock(it,i)).join('')}</div>
+    <div class="panel quiz-submit-bar" style="margin-top:18px">
+      ${btn('+ Add question','addQuizQ()','dark')}
+      <div class=actions>${go('Quizzes','Cancel')}<button type=submit id=quiz-save-btn class=red>Save quiz →</button></div>
+    </div>
+  </form>`
+}
+async function saveQuizEditor(e){
+  e.preventDefault()
+  const f=e.currentTarget,b=$('#quiz-save-btn')
+  if(!f.reportValidity())return
+  const blocks=[...f.querySelectorAll('.quiz-edit-q')]
+  const questions=blocks.map(bl=>({
+    question:bl.querySelector('textarea[name=qq]').value.trim(),
+    options:[0,1,2,3].map(j=>bl.querySelector(`input[name=qo${j}]`).value.trim()),
+    correct:+bl.querySelector('select[name=qc]').value,
+    explanation:bl.querySelector('input[name=qe]').value.trim()
+  }))
+  const rawId=f.dataset.id?+f.dataset.id:null
+  const payload={
+    p_id:rawId&&rawId>0?rawId:null,
+    p_title:f.title.value.trim(),
+    p_description:f.description.value.trim(),
+    p_level:f.level.value,
+    p_pass_mark:+f.pass_mark.value,
+    p_marks_per_question:+f.marks.value,
+    p_time_limit_minutes:+f.time_limit.value,
+    p_shuffle_options:f.shuffle.checked,
+    p_show_explanations:f.explain.checked,
+    p_status:f.status.value,
+    p_questions:questions
+  }
+  b.disabled=true;b.textContent='Saving…'
+  try{
+    const {error}=await client.rpc('gm_save_quiz',payload)
+    if(error)throw Error(error.message)
+    await load()
+    jump('Quizzes')
+    toast('Quiz saved!')
+  }catch(err){toast(err.message)}
+  finally{b.disabled=false;b.textContent='Save quiz →'}
 }
 function shuffleArray(arr){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function quizRunner(id){
@@ -478,9 +571,9 @@ if(view==='Verify'&&!data){$('#app').innerHTML='<section><a href=/><img src=prim
 data=await request();all=data.classes;seats=data.seats;admin=data.admin
 await Promise.all([fetchClaims(),fetchQuizzes()])
 for(const c of all)if(c.title==='Python for Biological Data'&&c.description==='Summarise sample counts and spot unusual values with short scripts.')c.description='Use Python for processing biological sequences and training machine learning models on omics datasets.'
-if(!admin&&['Roster','Registrations','Payments','QuizPreview'].includes(view))view='Overview'
-let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Quizzes'?quizzesCatalog():view==='QuizPreview'&&admin?quizPreview(id):view==='Quiz'?quizRunner(id):view==='Payments'&&admin?adminPayments():(view==='Certify'||view==='Payment')?certifyView(id):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):view==='Certificates'&&!admin?myCertificates():['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
-shell(content);if($('#records'))rows();if($('#pay-rows'))renderPaymentRows();if($('#result')&&arg)lookup();if($('#claim-form'))initPayment();if($('#quiz-form')){$('#quiz-form').onsubmit=e=>{e.preventDefault();submitQuiz(activeQuiz.id)};startQuizTimer()}
+if(!admin&&['Roster','Registrations','Payments','QuizPreview','QuizEdit'].includes(view))view='Overview'
+let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Quizzes'?quizzesCatalog():view==='QuizPreview'&&admin?quizPreview(id):view==='QuizEdit'&&admin?quizEditor(id):view==='Quiz'?quizRunner(id):view==='Payments'&&admin?adminPayments():(view==='Certify'||view==='Payment')?certifyView(id):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):view==='Certificates'&&!admin?myCertificates():['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
+shell(content);if($('#records'))rows();if($('#pay-rows'))renderPaymentRows();if($('#result')&&arg)lookup();if($('#claim-form'))initPayment();if($('#quiz-editor-form'))$('#quiz-editor-form').onsubmit=saveQuizEditor;if($('#quiz-form')){$('#quiz-form').onsubmit=e=>{e.preventDefault();submitQuiz(activeQuiz.id)};startQuizTimer()}
 if($('.cert')){
  const r=seats.find(x=>x.id===id),fields=$('.cert').querySelectorAll('text')
  const workshop=item(r.class).kind==='workshop'
