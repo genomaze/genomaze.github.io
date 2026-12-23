@@ -112,3 +112,23 @@
 .pay-admin-note{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:8px;background:#f5f6fa;color:#4a5168;font-size:13px}
 @media(max-width:1050px){.pay-admin-row{grid-template-columns:1fr 1fr;gap:10px 16px}.pay-admin-actions{grid-column:1/-1;justify-content:flex-start}}
 @media(max-width:640px){.pay-admin-row{grid-template-columns:1fr}.pay-toolbar input{max-width:none}}
+.quiz-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.quiz-timer{background:#191c2b;color:#fff;font:700 20px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:12px 18px;border-radius:12px;min-width:96px;text-align:center}
+.quiz-timer.low{background:#db2036}
+.quiz-list{display:grid;gap:16px}
+.quiz-q{margin:0}
+.quiz-q h3{font-size:18px;line-height:1.4;margin:10px 0 14px;color:#191c2b}
+.quiz-num{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#545b72}
+.quiz-opts{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.quiz-opts li{display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid #e3e5ed;border-radius:10px;background:#fafbfe}
+.quiz-opts li span{flex:1;min-width:0}
+.quiz-opts li.is-correct{background:#eefaf4;border-color:#9bd8bb}
+.quiz-opts li.is-wrong{background:#fff2f4;border-color:#f0a8b1}
+.quiz-exp{margin:12px 0 0;padding:11px 14px;background:#f5f6fa;border-radius:9px;font-size:14px;color:#3d4459}
+.quiz-choices{display:grid;gap:9px}
+.quiz-choice{display:flex;align-items:center;gap:12px;margin:0;padding:12px 14px;border:1px solid #d9dce8;border-radius:10px;background:#fff;cursor:pointer;font-weight:500;min-height:46px}
+.quiz-choice:hover{background:#f7f8fc}
+.quiz-choice input{width:18px;height:18px;min-height:18px;margin:0;flex:none;accent-color:#db2036}
+.quiz-submit-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0}
+.quiz-submit-bar p{margin:0;font-size:14px;color:#545b72}
+.cert-banner.quiz-fail .check-circle{background:#9f1239;color:#fff;font-size:22px;font-weight:700}

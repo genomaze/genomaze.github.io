@@ -1,6 +1,6 @@
 
 const $=q=>document.querySelector(q), D=$('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
-let data,all,seats,admin,view,filter='',timer,userEmail='',claims=[],claimsReady=true,payFilter='pending';
+let data,all,seats,admin,view,filter='',timer,userEmail='',claims=[],claimsReady=true,payFilter='pending',quizzes=[],quizzesReady=true,quizTimer=null,activeQuiz=null,quizResult=null;
 const PAYMENT_CONFIG={recipientEmail:'genomaze8@gmail.com',workshopFee:'79',upiId:'',payeeName:'GenoMaze',formEndpoint:''};
 function getClaim(classId){return claims.find(c=>+c.class_id===+classId)||null}
 async function fetchClaims(){
@@ -8,7 +8,14 @@ async function fetchClaims(){
   if(error){claims=[];claimsReady=false;return}
   claims=Array.isArray(rows)?rows:[];claimsReady=true
 }
-const icons={Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',Workshops:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4',Courses:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',Payments:'M3 6h18v12H3zM3 10h18M7 15h4',Registrations:'M3 21v-2q0-5 6-5t6 5v2M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M16 4q6 3 0 7m1 4q5 0 5 6',Certificates:'M12 2a7 7 0 1 1 0 14a7 7 0 1 1 0-14M7 14l-1 8 6-3 6 3-1-8M9 9l2 2 4-4',Verify:'M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14M15 15l6 6',Switch:'M3 7h17l-4-4M21 17H4l4 4'}
+async function fetchQuizzes(){
+  const {data:rows,error}=await client.rpc('gm_list_quizzes')
+  if(error){quizzes=[];quizzesReady=false;return}
+  quizzes=Array.isArray(rows)?rows:[];quizzesReady=true
+}
+const quizById=id=>quizzes.find(q=>+q.id===+id)
+function clearQuizTimer(){if(quizTimer){clearInterval(quizTimer);quizTimer=null}}
+const icons={Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',Workshops:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4',Courses:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',Quizzes:'M9 11l3 3 8-8M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',Payments:'M3 6h18v12H3zM3 10h18M7 15h4',Registrations:'M3 21v-2q0-5 6-5t6 5v2M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M16 4q6 3 0 7m1 4q5 0 5 6',Certificates:'M12 2a7 7 0 1 1 0 14a7 7 0 1 1 0-14M7 14l-1 8 6-3 6 3-1-8M9 9l2 2 4-4',Verify:'M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14M15 15l6 6',Switch:'M3 7h17l-4-4M21 17H4l4 4'}
 function icon(x){return `<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="${icons[x]||icons.Overview}"/></svg>`}
 const btn=(label,action,cls='')=>`<button type=button class="${cls}" onclick="${action}">${label}</button>`, go=(page,label,cls)=>btn(label,`jump('${page}')`,cls)
 function jump(x){if(location.hash.slice(1)===x)load();else location.hash=x}
@@ -64,7 +71,7 @@ function login(mode='signin',note=''){
  }else msg.textContent=err.message
  }finally{b.disabled=false}}
 }
-async function logout(){claims=[];userEmail='';claimsReady=true;payFilter='pending';await auth.signOut({scope:'local'});history.replaceState(null,'',location.pathname);login()}
+async function logout(){clearQuizTimer();claims=[];quizzes=[];activeQuiz=null;quizResult=null;userEmail='';claimsReady=true;quizzesReady=true;payFilter='pending';await auth.signOut({scope:'local'});history.replaceState(null,'',location.pathname);login()}
 async function start(){
  const q=new URLSearchParams(location.search)
  if(location.hash.startsWith('#access_token=')){
@@ -87,10 +94,10 @@ async function mutate(op,p,msg){try{await request(op,p);D.close();await load();t
 window.onunhandledrejection=e=>toast(e.reason.message)
 onhashchange=()=>load().catch(e=>toast(e.message));onresize=art
 function shell(content){
-let tabs=admin?['Overview','Workshops','Courses','Payments','Registrations','Certificates','Verify']:['Overview','Workshops','Courses','Certificates','Verify']
+let tabs=admin?['Overview','Workshops','Courses','Quizzes','Payments','Registrations','Certificates','Verify']:['Overview','Workshops','Courses','Quizzes','Certificates','Verify']
 const pendingCount=admin?claims.filter(c=>c.status==='pending').length:0
 const tabLabel=t=>t==='Verify'?'Verify ID':t==='Certificates'&&!admin?'My Certificates':t==='Payments'&&pendingCount?`Payments<span class=nav-count>${pendingCount}</span>`:t
-const isActive=t=>view===t||(t==='Certificates'&&['Certify','Payment'].includes(view))
+const isActive=t=>view===t||(t==='Certificates'&&['Certify','Payment'].includes(view))||(t==='Quizzes'&&['Quiz','QuizPreview'].includes(view))
 $('#app').innerHTML=`<aside><img src=logo.svg alt=GenoMaze><small>${admin?'Administration':'Student portal'}</small>${tabs.map(t=>go(t,icon(t)+tabLabel(t),isActive(t)?'active':'')).join('')}<div class=push></div>${btn('Sign out','logout()')}</aside><main><header><button id=toggle aria-label="Toggle menu" onclick="document.querySelector('aside').classList.toggle('show')">☰</button><img class=mobile src=primary.svg alt=GenoMaze>${badge((admin?'Admin':'Student'),'rose')}<div class=profile><span class=avatar>${esc(String(data.name||'Learner').split(' ').map(x=>x[0]).join('').slice(0,2))}</span><b>${esc(data.name)}</b></div></header><section>${content}</section></main>`;art()}
 function title(t,sub='',actions=''){return `<div class=row><div><h1>${esc(t)}</h1><p>${esc(sub)}</p></div><div class=actions>${actions}</div></div>`}
 function modal(t,content){D.innerHTML=`<div class=row><h2>${esc(t)}</h2>${btn('Close','D.close()')}</div>${content}<p class=error id=err role=alert></p>`;D.showModal()}
@@ -175,7 +182,8 @@ return title('My Certificates','Complete a free course or workshop, pass the qui
 (cards?`<div class=cert-grid>${cards}</div>`:`<div class="panel empty-state"><h2>No certificates yet</h2><p>Join any class for free and pass the quiz — your certificate option will appear right here.</p><div class=actions>${go('Courses','Browse free courses →','red')}${go('Workshops','Live workshops →')}</div></div>`)}
 async function copyText(text,el){try{await navigator.clipboard.writeText(text);const prev=el.textContent;el.textContent='Copied ✓';setTimeout(()=>el.textContent=prev,2000)}catch{toast('Copy manually from the summary')}}
 function certifyView(id){
-const c=item(id)||all.find(x=>x.kind==='workshop'||x.kind==='course')
+const qItem=quizById(id)
+const c=item(id)||(qItem?{id:qItem.id,title:qItem.title,kind:'workshop'}:all.find(x=>x.kind==='workshop'||x.kind==='course'))
 if(!c)return myCertificates()
 const cl=getClaim(c.id),s=my(c)
 const stepBack=go('Certificates','← Back to My Certificates','plain')
@@ -302,16 +310,145 @@ function openReject(id){
 function openResetPayment(id){
   const c=claims.find(x=>x.id===id);if(!c)return
   modal('Move payment back to pending?',`<p><strong>${esc(c.name)}</strong> · ${esc(c.class_title)}</p><p>The learner’s certificate download will be locked again until you re-approve.</p>${btn('Move to pending',`reviewPayment(${id},'pending')`,'red')}`)}
+function quizzesCatalog(){
+if(!quizzesReady){
+  return title('Quizzes','Assessments with 4-option MCQs, timer, pass mark and explanations.')+
+  `<div class="panel empty-state"><h2>Supabase setup required</h2><p>${admin?'Run <code>supabase/quizzes.sql</code> in your Supabase Dashboard → SQL Editor to enable standalone quizzes and seed “Git and GitHub for Reproducible Analysis” as a Draft.':'Quizzes are not available right now. Please check back soon.'}</p>${admin?`<div class=actions>${btn('Retry connection','load()','red')}</div>`:''}</div>`
+}
+if(!quizzes.length){
+  return title('Quizzes','Check your understanding and unlock certification after passing.')+
+  `<div class="panel empty-state"><h2>No quizzes yet</h2><p>${admin?'Run <code>supabase/quizzes.sql</code> to add the draft quiz.':'No published quizzes are available yet.'}</p></div>`
+}
+return title('Quizzes',admin?'Review drafts before publishing. Learners only see Published quizzes.':'Timed assessments · Pass to unlock your optional ₹79 certificate.')+
+`<div class=cards>${quizzes.map(q=>{
+  const best=q.best_attempt,cl=getClaim(q.id)
+  const pill=admin?badge(q.status,q.status==='Published'?'green':q.status==='Draft'?'amber':''):cl?.status==='approved'?badge('Certified','green'):best?.passed?badge('Passed · '+best.score+'/'+best.total,'green'):badge(q.level,'')
+  const actions=admin
+    ?go('QuizPreview/'+q.id,'Preview →','dark')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish',`setQuizStatus(${q.id},'Published')`,'red'))
+    :best?.passed
+      ?(cl?.status==='approved'?go('Certificates','My Certificates →','dark'):go('Certify/'+q.id,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red'))+go('Quiz/'+q.id,'Retake quiz')
+      :go('Quiz/'+q.id,best?'Retake quiz →':'Start quiz →','red')
+  return `<div class=panel>
+    <div class=row>${pill}${icon('Quizzes')}</div>
+    <h2>${esc(q.title)}</h2>
+    <p>${esc(q.description)}</p>
+    <b>${q.total} questions · ${q.time_limit_minutes} min · Pass ${q.pass_mark}/${q.total*q.marks_per_question}</b>
+    <p>${esc(q.level[0].toUpperCase()+q.level.slice(1))} level · ${q.marks_per_question} mark each · No negative marking</p>
+    <div class=actions>${actions}</div>
+  </div>`
+}).join('')}</div>`}
+async function setQuizStatus(id,status){
+  try{
+    const {error}=await client.rpc('gm_set_quiz_status',{p_quiz_id:id,p_status:status})
+    if(error)throw Error(error.message)
+    await load()
+    toast('Quiz status updated to '+status+'.')
+  }catch(e){toast(e.message)}
+}
+function quizPreview(id){
+  const q=quizById(id)
+  if(!admin||!q)return quizzesCatalog()
+  const letters=['A','B','C','D']
+  return title(q.title,`${q.status} preview · ${q.total} questions · Level: ${q.level} · Pass: ${q.pass_mark}/${q.total*q.marks_per_question} · ${q.time_limit_minutes} min · ${q.shuffle_options?'Shuffle options':'Fixed order'}`,go('Quizzes','← Back to Quizzes')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish quiz',`setQuizStatus(${q.id},'Published')`,'red')))+
+  `<div class=quiz-list>${q.questions.map((item,i)=>`<div class="panel quiz-q">
+    <div class=row><span class=quiz-num>Question ${i+1}</span>${badge('1 mark','')}</div>
+    <h3>${esc(item.question)}</h3>
+    <ul class=quiz-opts>${item.options.map((opt,j)=>`<li class="${j===item.correct?'is-correct':''}"><b>${letters[j]||j+1}.</b><span>${esc(opt)}</span>${j===item.correct?badge('Correct','green'):''}</li>`).join('')}</ul>
+    <p class=quiz-exp><strong>Explanation:</strong> ${esc(item.explanation||'')}</p>
+  </div>`).join('')}</div>`
+}
+function shuffleArray(arr){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function quizRunner(id){
+  const q=quizById(id)
+  if(!q)return quizzesCatalog()
+  if(quizResult&&+quizResult.quiz_id===+q.id)return quizResultView(q,quizResult)
+  if(!activeQuiz||+activeQuiz.id!==+q.id){
+    activeQuiz={
+      id:q.id,
+      deadline:Date.now()+q.time_limit_minutes*60*1000,
+      answers:Array(q.total).fill(null),
+      order:q.questions.map(it=>{
+        const idx=it.options.map((_,j)=>j)
+        return q.shuffle_options?shuffleArray(idx):idx
+      })
+    }
+  }
+  const letters=['A','B','C','D']
+  return `<div class=quiz-header>
+    <div><h1>${esc(q.title)}</h1><p>${q.total} questions · Pass ${q.pass_mark}/${q.total*q.marks_per_question} · ${q.marks_per_question} mark each · No negative marking</p></div>
+    <div class=quiz-timer id=quiz-timer aria-live=polite>${formatRemaining(activeQuiz.deadline-Date.now())}</div>
+  </div>
+  <form id=quiz-form class=quiz-list>
+    ${q.questions.map((it,i)=>{
+      const ord=activeQuiz.order[i]
+      return `<div class="panel quiz-q">
+        <div class=row><span class=quiz-num>Question ${i+1} of ${q.total}</span></div>
+        <h3>${esc(it.question)}</h3>
+        <div class=quiz-choices>${ord.map((origIdx,pos)=>`<label class=quiz-choice><input type=radio name="q${i}" value="${origIdx}" ${activeQuiz.answers[i]===origIdx?'checked':''} onchange="activeQuiz.answers[${i}]=${origIdx}"><span><b>${letters[pos]||pos+1}.</b> ${esc(it.options[origIdx])}</span></label>`).join('')}</div>
+      </div>`
+    }).join('')}
+    <div class="panel quiz-submit-bar">
+      <p>Review your answers before submitting. Unanswered questions score 0.</p>
+      <div class=actions>${btn('Cancel',"clearQuizTimer();activeQuiz=null;jump('Quizzes')")}<button type=submit id=quiz-submit class=red>Submit quiz →</button></div>
+    </div>
+  </form>`
+}
+function formatRemaining(ms){const s=Math.max(0,Math.floor(ms/1000));const m=Math.floor(s/60);const r=s%60;return String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
+function startQuizTimer(){
+  clearQuizTimer()
+  const el=$('#quiz-timer'),f=$('#quiz-form')
+  if(!el||!activeQuiz)return
+  const tick=()=>{
+    const left=activeQuiz.deadline-Date.now()
+    el.textContent=formatRemaining(left)
+    el.classList.toggle('low',left<=120000)
+    if(left<=0){clearQuizTimer();toast('Time is up — submitting your quiz.');if(f)submitQuiz(activeQuiz.id)}
+  }
+  tick()
+  quizTimer=setInterval(tick,1000)
+}
+async function submitQuiz(id){
+  if(!activeQuiz||+activeQuiz.id!==+id)return
+  clearQuizTimer()
+  const b=$('#quiz-submit');if(b){b.disabled=true;b.textContent='Grading…'}
+  try{
+    const {data:res,error}=await client.rpc('gm_submit_quiz',{p_quiz_id:+id,p_answers:activeQuiz.answers})
+    if(error)throw Error(error.message)
+    quizResult=res;activeQuiz=null
+    await load()
+    toast(res.passed?'Passed! Score: '+res.score+'/'+res.total:'Submitted. Score: '+res.score+'/'+res.total)
+  }catch(e){toast(e.message);if(b){b.disabled=false;b.textContent='Submit quiz →'}}
+}
+function quizResultView(q,res){
+  const letters=['A','B','C','D']
+  return title(q.title,res.passed?'Congratulations — you passed!':'Score below pass mark. Review the explanations and try again.',go('Quizzes','← All Quizzes')+(res.passed?go('Certify/'+q.id,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red'):btn('Retake quiz →',`quizResult=null;activeQuiz=null;load()`,'red')))+
+  `<div class="cert-banner ${res.passed?'':'quiz-fail'}">
+    <span class=check-circle>${res.passed?'✓':'!'}</span>
+    <div><small>${res.passed?'Quiz passed':'Not passed yet'}</small><h1>You scored ${res.score} out of ${res.total}</h1><p>Pass mark: ${res.pass_mark}/${res.total}.${res.passed?' You can now unlock your official verifiable GenoMaze certificate for ₹'+PAYMENT_CONFIG.workshopFee+'.':''}</p></div>
+    <div class=price-tag>${res.score}/${res.total}</div>
+  </div>
+  <div class=quiz-list>${(res.review||[]).map((r,i)=>`<div class="panel quiz-q">
+    <div class=row><span class=quiz-num>Question ${i+1}</span>${badge(r.ok?'Correct · +1':'Incorrect · 0',r.ok?'green':'rose')}</div>
+    <h3>${esc(r.question)}</h3>
+    <ul class=quiz-opts>${(r.options||[]).map((opt,j)=>{
+      const cls=j===r.correct?'is-correct':(j===r.selected&&!r.ok?'is-wrong':'')
+      const tag=j===r.correct?badge('Correct answer','green'):(j===r.selected&&!r.ok?badge('Your answer','rose'):'')
+      return `<li class="${cls}"><b>${letters[j]||j+1}.</b><span>${esc(opt)}</span>${tag}</li>`
+    }).join('')}</ul>
+    ${r.explanation?`<p class=quiz-exp><strong>Explanation:</strong> ${esc(r.explanation)}</p>`:''}
+  </div>`).join('')}</div>`
+}
 async function load(){
+clearQuizTimer()
 let [page,arg]=location.hash.slice(1).split('/'),id=+arg;view=page||'Overview'
 
 if(view==='Verify'&&!data){$('#app').innerHTML='<section><a href=/><img src=primary.svg alt=GenoMaze width=170></a>'+verify(arg||'')+'</section>';if(arg)lookup();return}
 data=await request();all=data.classes;seats=data.seats;admin=data.admin
-await fetchClaims()
+await Promise.all([fetchClaims(),fetchQuizzes()])
 for(const c of all)if(c.title==='Python for Biological Data'&&c.description==='Summarise sample counts and spot unusual values with short scripts.')c.description='Use Python for processing biological sequences and training machine learning models on omics datasets.'
-if(!admin&&['Roster','Registrations','Payments'].includes(view))view='Overview'
-let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Payments'&&admin?adminPayments():(view==='Certify'||view==='Payment')?certifyView(id):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):view==='Certificates'&&!admin?myCertificates():['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
-shell(content);if($('#records'))rows();if($('#pay-rows'))renderPaymentRows();if($('#result')&&arg)lookup();if($('#claim-form'))initPayment()
+if(!admin&&['Roster','Registrations','Payments','QuizPreview'].includes(view))view='Overview'
+let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Quizzes'?quizzesCatalog():view==='QuizPreview'&&admin?quizPreview(id):view==='Quiz'?quizRunner(id):view==='Payments'&&admin?adminPayments():(view==='Certify'||view==='Payment')?certifyView(id):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):view==='Certificates'&&!admin?myCertificates():['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
+shell(content);if($('#records'))rows();if($('#pay-rows'))renderPaymentRows();if($('#result')&&arg)lookup();if($('#claim-form'))initPayment();if($('#quiz-form')){$('#quiz-form').onsubmit=e=>{e.preventDefault();submitQuiz(activeQuiz.id)};startQuizTimer()}
 if($('.cert')){
  const r=seats.find(x=>x.id===id),fields=$('.cert').querySelectorAll('text')
  const workshop=item(r.class).kind==='workshop'
