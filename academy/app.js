@@ -8,10 +8,41 @@ async function fetchClaims(){
   if(error){claims=[];claimsReady=false;return}
   claims=Array.isArray(rows)?rows:[];claimsReady=true
 }
+const SEED_QUIZZES=[{
+  id:-1,
+  title:'Git and GitHub for Reproducible Analysis',
+  description:'Check your understanding of commits, collaboration, merge conflicts, reproducibility and software releases.',
+  level:'medium',
+  pass_mark:9,
+  marks_per_question:1,
+  time_limit_minutes:20,
+  shuffle_options:true,
+  show_explanations:true,
+  status:'Draft',
+  total:15,
+  questions:[
+    {question:'What is the main difference between Git and GitHub?',options:['Git hosts shared copies online, while GitHub records history only on your computer','Git records project history, while GitHub hosts a shared copy for collaboration','Git is used only for Python files, while GitHub is used for every other file type','Git reviews pull requests, while GitHub creates the local staging area'],correct:1,explanation:'Git keeps history on your computer and works offline. GitHub hosts a shared copy where teams review changes.'},
+    {question:'What does git add scripts/summary.py do?',options:['Uploads the script to GitHub','Saves a permanent snapshot in the history','Stages the current version of the script for the next commit','Creates a new branch containing the script'],correct:2,explanation:'git add places the selected content in the staging area. git commit then records it.'},
+    {question:'You stage a script, then edit it again. You run git commit without any other step. Which version is committed?',options:['The version that was staged','The latest version in the working folder','Both versions, as two separate commits','Neither version, because Git cancels the commit'],correct:0,explanation:'Git commits the staged content. Run git add again to include later edits.'},
+    {question:'Which command shows the changes that are staged for the next commit?',options:['git log --oneline','git remote -v','git branch --show-current','git diff --staged'],correct:3,explanation:'git diff --staged lets you review what will go into the next commit.'},
+    {question:'A file is already tracked by Git. You then add its name to .gitignore. What happens?',options:['Git deletes the file from your computer','The file stays tracked and remains in the history','The file is removed from all earlier commits','The file is moved to approved storage'],correct:1,explanation:'Ignore rules apply to untracked files. They do not remove files already tracked or clean the history.'},
+    {question:'You accidentally commit a password and push it to GitHub. What should you do immediately?',options:['Revoke or rotate the password','Add the file to .gitignore and continue','Delete the file in a new commit and continue','Create a new branch without the file'],correct:0,explanation:'Treat a leaked secret as exposed. Ignoring or deleting the file does not remove it from earlier history.'},
+    {question:'Which item is most suitable to keep in the Git repository?',options:['Raw sequencing files','Restricted participant data','A small synthetic test input','Large generated outputs'],correct:2,explanation:'Scripts, documentation and small synthetic test inputs belong in Git. Large or restricted data belongs in approved storage.'},
+    {question:'In git push -u origin main, what is origin?',options:['The first commit in the repository','The branch you are currently editing','The username of the repository owner','The local name for the remote GitHub URL'],correct:3,explanation:'origin is the name your local repository uses for the remote URL. main is the branch being pushed.'},
+    {question:'What does git pull --ff-only do if the local and remote histories have diverged?',options:['Overwrites your local commits with the remote ones','Stops without merging, so you can inspect the histories','Creates a merge commit automatically','Pushes your local commits to GitHub first'],correct:1,explanation:'The option allows only a fast-forward. If histories differ on both sides, Git stops.'},
+    {question:'What does git fetch origin do?',options:['Merges remote changes into your current branch','Uploads your current branch to GitHub','Downloads remote updates without changing your working files','Deletes uncommitted changes before updating'],correct:2,explanation:'Fetch updates references such as origin/main. Merging is a separate step.'},
+    {question:'Partner B is on show-units and runs git merge origin/main, which causes a conflict. In the conflicted file, what appears between <<<<<<< HEAD and =======?',options:['The version from B’s current branch','The version that A merged into main','The version from before either partner edited','The version Git recommends keeping'],correct:0,explanation:'HEAD is the current branch, here show-units. The other side comes from origin/main.'},
+    {question:'After editing a conflicted file to the agreed version and removing the markers, what should you do next?',options:['Run git merge --abort to save the resolution','Run git push straight away without committing','Delete the branch and open a new pull request','Test the script, then stage and commit the resolution'],correct:3,explanation:'Verify the output, then use git add and git commit to complete the merge before pushing.'},
+    {question:'What is the best way to check that a partner can reproduce your project?',options:['Run the script again in your own project folder','Have the partner clone it fresh and follow the README','Send the partner a screenshot of your output','Check that your latest commit has a clear message'],correct:1,explanation:'A fresh clone reveals missing instructions and dependencies on untracked local files.'},
+    {question:'What is a Git tag such as v1.0.0 used for?',options:['To hide a commit from collaborators','To start an independent line of new work','To give a specific commit a memorable name','To assign a DOI without using an archive'],correct:2,explanation:'A tag names a commit. A GitHub release builds on a tag, and Zenodo can archive the release and assign a DOI.'},
+    {question:'You want to cite the exact software version that produced your result. Which should you use?',options:['The Zenodo version DOI','The Zenodo concept DOI','The GitHub repository URL','The name of the main branch'],correct:0,explanation:'A version DOI identifies one archived version. The concept DOI refers to the project across all versions.'}
+  ]
+}];
 async function fetchQuizzes(){
   const {data:rows,error}=await client.rpc('gm_list_quizzes')
-  if(error){quizzes=[];quizzesReady=false;return}
+  if(error){quizzes=admin?SEED_QUIZZES:[];quizzesReady=admin?!0:!1;return}
   quizzes=Array.isArray(rows)?rows:[];quizzesReady=true
+  if(admin&&!quizzes.some(q=>q.title===SEED_QUIZZES[0].title))quizzes=[...quizzes,...SEED_QUIZZES]
 }
 const quizById=id=>quizzes.find(q=>+q.id===+id)
 function clearQuizTimer(){if(quizTimer){clearInterval(quizTimer);quizTimer=null}}
@@ -338,6 +369,7 @@ return title('Quizzes',admin?'Review drafts before publishing. Learners only see
   </div>`
 }).join('')}</div>`}
 async function setQuizStatus(id,status){
+  if(+id<0){toast('Add your Admin email to public.gm_admins in Supabase to publish.');return}
   try{
     const {error}=await client.rpc('gm_set_quiz_status',{p_quiz_id:id,p_status:status})
     if(error)throw Error(error.message)
