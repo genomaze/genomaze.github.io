@@ -147,8 +147,8 @@ let w=kind==='workshop'
 if(w&&!admin&&!all.some(c=>c.kind===kind))return title('Workshops','Registration opens here when a workshop is published.')
 return title(view,w?'All times are in India Standard Time.':'Each lesson ends with a knowledge check.',admin?btn('+ New '+kind,`edit('${kind}')`,'red'):'')+
 `<div class=cards>${all.filter(c=>c.kind===kind).map(c=>{
-let s=my(c),id=c.id,cl=s&&getClaim(id),actions=admin?btn('Edit',`edit('${kind}',${id})`)+(w?roster(c):btn('Duplicate',`edit('course',${id},true)`)):w?s?s.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Certify/'+id,cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate · ₹79 →',cl?.status==='approved'?'dark':'red'):past(c)?badge('Registered'):btn('Cancel registration',`confirmCancel(${id})`):past(c)?badge('Closed'):c.capacity<=c.count?badge('Full'):btn('Join free →',`register(${id})`,'red'):s?.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Certify/'+id,cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate · ₹79 →',cl?.status==='approved'?'dark':'red'):btn(s?'Resume lesson →':'Start free course →',`study(${id})`,'dark')
-return `<div class=panel><div class=row>${badge(admin?c.status:s?(s.code?'Completed':'Enrolled'):'Free',admin?(c.status==='Published'?'green':''):(s?'green':'green'))}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons · Free'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed · Certificate ₹79 after quiz'}</p>${w?meter(c.count,c.capacity):''}${w&&s&&c.meeting&&c.status==='Published'?'<a href="'+esc(c.meeting)+'" target="_blank" rel="noopener">Meeting link ↗</a>':''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
+let s=my(c),id=c.id,cl=s&&getClaim(id),actions=admin?btn('Edit',`edit('${kind}',${id})`)+(w?roster(c):btn('Duplicate',`edit('course',${id},true)`)):w?s?s.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Quizzes',cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate →',cl?.status==='approved'?'dark':'red'):past(c)?badge('Registered'):btn('Cancel registration',`confirmCancel(${id})`):past(c)?badge('Closed'):c.capacity<=c.count?badge('Full'):btn('Join free →',`register(${id})`,'red'):s?.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Quizzes',cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate →',cl?.status==='approved'?'dark':'red'):btn(s?'Resume lesson →':'Start free course →',`study(${id})`,'dark')
+return `<div class=panel><div class=row>${badge(admin?c.status:s?(s.code?'Completed':'Enrolled'):'Free',admin?(c.status==='Published'?'green':''):(s?'green':'green'))}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons · Free'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed'}</p>${w?meter(c.count,c.capacity):''}${w&&s&&c.meeting&&c.status==='Published'?'<a href="'+esc(c.meeting)+'" target="_blank" rel="noopener">Meeting link ↗</a>':''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
 
 function field(label,n,v='',type='text',attrs=''){return `<label>${label}${type==='area'?`<textarea name="${n}" required ${attrs}>${esc(v)}</textarea>`:`<input type="${type}" name="${n}" required value="${esc(v)}" ${attrs}>`}</label>`}
 function unit(l={}){return `<fieldset><legend>Lesson & quiz</legend>${field('Lesson title','lt',l.title)}${field('Lesson content','lb',l.body,'area') }${field('Question','q',l.question)}${[0,1,2].map(i=>field('Option '+(i+1),'o'+i,l.options?.[i])).join('')}<label>Correct answer<select name=correct>${[0,1,2].map(i=>`<option value="${i}" ${i==l.correct?'selected':''}>Option ${i+1}</option>`).join('')}</select></label><div class=actions>${btn('Move up','up(this)')+btn('Remove','this.closest(\'fieldset\').remove()','plain')}</div></fieldset>`}
@@ -350,20 +350,20 @@ if(!quizzes.length){
   return title('Quizzes','Check your understanding and unlock certification after passing.',admin?go('QuizEdit','+ New quiz','red'):'')+
   `<div class="panel empty-state"><h2>No quizzes yet</h2><p>${admin?'Create your first quiz using the button above.':'No published quizzes are available yet.'}</p></div>`
 }
-return title('Quizzes',admin?'Create, edit and preview drafts before publishing. Learners only see Published quizzes.':'Timed assessments · Pass to unlock your optional ₹79 certificate.',admin?go('QuizEdit','+ New quiz','red'):'')+
+return title('Quizzes',admin?'Create, edit and preview drafts before publishing. Learners only see Published quizzes.':'Timed assessments · Pass to unlock your certificate.',admin?go('QuizEdit','+ New quiz','red'):'')+
 `<div class=cards>${quizzes.map(q=>{
-  const best=q.best_attempt,cl=getClaim(q.id)
-  const pill=admin?badge(q.status,q.status==='Published'?'green':q.status==='Draft'?'amber':''):cl?.status==='approved'?badge('Certified','green'):best?.passed?badge('Passed · '+best.score+'/'+best.total,'green'):badge(q.level,'')
+  const best=q.best_attempt,cl=getClaim(q.id),tot=q.total*q.marks_per_question,pct=tot?Math.round((q.pass_mark/tot)*100):0
+  const pill=admin?badge(q.status,q.status==='Published'?'green':q.status==='Draft'?'amber':''):cl?.status==='approved'?badge('Certified','green'):best?.passed?badge('Passed · '+Math.round((best.score/best.total)*100)+'%','green'):badge(q.level,'')
   const actions=admin
     ?go('QuizEdit/'+q.id,'Edit','dark')+go('QuizPreview/'+q.id,'Preview →')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish',`setQuizStatus(${q.id},'Published')`,'red'))
     :best?.passed
-      ?(cl?.status==='approved'?go('Certificates','My Certificates →','dark'):go('Certify/'+q.id,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red'))+go('Quiz/'+q.id,'Retake quiz')
+      ?(cl?.status==='approved'?go('Certificates','My Certificates →','dark'):go('Certify/'+q.id,'Get certificate →','red'))+go('Quiz/'+q.id,'Retake quiz')
       :go('Quiz/'+q.id,best?'Retake quiz →':'Start quiz →','red')
   return `<div class=panel>
     <div class=row>${pill}${icon('Quizzes')}</div>
     <h2>${esc(q.title)}</h2>
     <p>${esc(q.description)}</p>
-    <b>${q.total} questions · ${q.time_limit_minutes} min · Pass ${q.pass_mark}/${q.total*q.marks_per_question}</b>
+    <b>${q.total} questions · ${q.time_limit_minutes} min · Pass ${pct}%</b>
     <p>${esc(q.level[0].toUpperCase()+q.level.slice(1))} level · ${q.marks_per_question} mark each · No negative marking</p>
     <div class=actions>${actions}</div>
   </div>`
@@ -380,8 +380,8 @@ async function setQuizStatus(id,status){
 function quizPreview(id){
   const q=quizById(id)
   if(!admin||!q)return quizzesCatalog()
-  const letters=['A','B','C','D']
-  return title(q.title,`${q.status} preview · ${q.total} questions · Level: ${q.level} · Pass: ${q.pass_mark}/${q.total*q.marks_per_question} · ${q.time_limit_minutes} min · ${q.shuffle_options?'Shuffle options':'Fixed order'}`,go('Quizzes','← Back to Quizzes')+go('QuizEdit/'+q.id,'Edit quiz','dark')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish quiz',`setQuizStatus(${q.id},'Published')`,'red')))+
+  const letters=['A','B','C','D'],tot=q.total*q.marks_per_question,pct=tot?Math.round((q.pass_mark/tot)*100):0
+  return title(q.title,`${q.status} preview · ${q.total} questions · Level: ${q.level} · Pass: ${pct}% · ${q.time_limit_minutes} min · ${q.shuffle_options?'Shuffle options':'Fixed order'}`,go('Quizzes','← Back to Quizzes')+go('QuizEdit/'+q.id,'Edit quiz','dark')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish quiz',`setQuizStatus(${q.id},'Published')`,'red')))+
   `<div class=quiz-list>${q.questions.map((item,i)=>`<div class="panel quiz-q">
     <div class=row><span class=quiz-num>Question ${i+1}</span>${badge('1 mark','')}</div>
     <h3>${esc(item.question)}</h3>
@@ -498,9 +498,9 @@ function quizRunner(id){
       })
     }
   }
-  const letters=['A','B','C','D']
+  const letters=['A','B','C','D'],tot=q.total*q.marks_per_question,pct=tot?Math.round((q.pass_mark/tot)*100):0
   return `<div class=quiz-header>
-    <div><h1>${esc(q.title)}</h1><p>${q.total} questions · Pass ${q.pass_mark}/${q.total*q.marks_per_question} · ${q.marks_per_question} mark each · No negative marking</p></div>
+    <div><h1>${esc(q.title)}</h1><p>${q.total} questions · Pass ${pct}% · ${q.marks_per_question} mark each · No negative marking</p></div>
     <div class=quiz-timer id=quiz-timer aria-live=polite>${formatRemaining(activeQuiz.deadline-Date.now())}</div>
   </div>
   <form id=quiz-form class=quiz-list>
