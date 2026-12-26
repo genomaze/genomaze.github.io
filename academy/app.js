@@ -235,7 +235,13 @@ ${rejected?`<div class=pay-reject-note><b>Previous UTR could not be verified:</b
 <p class=pay-sub>PhonePe · GPay · Paytm · Any UPI app</p>
 <div class=pay-qr-actions>
 <a id=upi-deep-link class=red href=# style="display:none;width:100%">Pay ₹${PAYMENT_CONFIG.workshopFee} with UPI app ↗</a>
-<a class=pay-qr-link href="../payment-qr.png" download="GenoMaze-UPI-QR.png">Download QR image ↓</a>
+<a class=pay-qr-link href="../payment-qr.png" download="GenoMaze-UPI-QR.png">Download UPI QR ↓</a>
+</div>
+<div class="wise-payment" aria-labelledby="wise-payment-title">
+<div class="wise-payment-heading"><span class="wise-mark" aria-hidden="true">W</span><div><span class="wise-kicker">International payments</span><h3 id="wise-payment-title">Pay with Wise</h3></div></div>
+<img class="wise-qr" src="../assets/wise-payment-qr.png" width="564" height="564" alt="GenoMaze Wise payment QR code">
+<p class="wise-instructions">Scan with the Wise app. Send the equivalent of <strong>₹${PAYMENT_CONFIG.workshopFee}</strong> in your currency, then confirm the recipient shown in Wise before paying.</p>
+<a class="pay-qr-link" href="../assets/wise-payment-qr.png" download="GenoMaze-Wise-QR.png">Download Wise QR ↓</a>
 </div>
 </div>
 <div class="panel pay-card">
@@ -247,7 +253,7 @@ ${rejected?`<div class=pay-reject-note><b>Previous UTR could not be verified:</b
 <label>Full name *<input id=cert-name name=name type=text required value="${esc(cl?.name||data.name||'')}" placeholder="Exact spelling for certificate"></label>
 <label>Email address *<input id=cert-email name=email type=email required value="${esc(cl?.email||userEmail||'')}" placeholder="you@example.com"></label>
 </div>
-<label>UTR / Transaction Reference ID *<input id=cert-utr name=utr type=text required minlength=8 maxlength=22 pattern="[A-Za-z0-9]{8,22}" value="${rejected?'':esc(cl?.utr||'')}" placeholder="12-digit UPI reference number"><span class=pay-hint>After paying ₹${PAYMENT_CONFIG.workshopFee}, paste the 12-digit UTR / UPI Ref No. from your receipt.</span></label>
+<label>UTR / Transaction Reference ID *<input id=cert-utr name=utr type=text required minlength=8 maxlength=22 pattern="[A-Za-z0-9]{8,22}" value="${rejected?'':esc(cl?.utr||'')}" placeholder="12-digit UPI reference number"><span class=pay-hint>After paying ₹${PAYMENT_CONFIG.workshopFee}, enter the UPI UTR or Wise transfer reference from your receipt.</span></label>
 <button id=claim-submit class=red type=submit>${rejected?'Resubmit':'Submit'} payment (₹${PAYMENT_CONFIG.workshopFee}) →</button>
 </form>
 <div id=claim-status class=pay-status ${pending?'':'hidden'}></div>

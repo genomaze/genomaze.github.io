@@ -139,3 +139,14 @@
 .quiz-edit-q{background:#fff;border:1px solid #e3e5ed;border-radius:15px;padding:22px;margin:0}
 .quiz-edit-q legend{font-size:15px;font-weight:700;padding:0 8px;color:#191c2b}
 .quiz-edit-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+
+/* International Wise payment option */
+.wise-payment{margin-top:16px;padding:16px;border:1px solid #ffffff2b;border-radius:13px;background:#22263a;text-align:left}
+.wise-payment-heading{display:flex;align-items:center;gap:10px;margin-bottom:13px}
+.wise-mark{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:#9fe870;color:#163618;font-size:17px;font-weight:800}
+.wise-kicker{display:block;color:#c0c6da;font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase}
+.wise-payment h3{margin:0;color:#fff;font-size:17px;letter-spacing:-.2px}
+.wise-qr{display:block;width:min(100%,176px);height:auto;aspect-ratio:1/1;object-fit:contain;margin:0 auto 12px;padding:7px;border:1px solid #ffffff35;border-radius:10px;background:#fff}
+.wise-instructions{margin:0 0 12px;color:#d5d9e7;font-size:12px;line-height:1.5}
+.wise-instructions strong{color:#fff}
+.wise-payment .pay-qr-link{font-size:13px}
