@@ -189,3 +189,5 @@ footer.site-footer .footer-nav a:hover,footer.site-footer .footer-social a:hover
 .site-brand .logo-light{display:none}
 .landing .site-brand .logo-dark{display:none}
 .landing .site-brand .logo-light{display:block}
+
+.workshop-details h3{margin-top:22px;font-size:19px}.workshop-details ul{margin:10px 0 18px;padding-left:20px;color:#d9dbe5}.workshop-details li+li{margin-top:6px}.workshop-details img{max-width:420px!important}.workshop-details .workshop-subtitle{color:#ff808b;font-size:18px;margin-top:12px}
