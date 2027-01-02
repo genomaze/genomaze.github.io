@@ -183,7 +183,7 @@ const parsed=new DOMParser().parseFromString(await response.text(),'image/svg+xm
 if(svg.localName!=='svg'||parsed.querySelector('parsererror'))throw Error('Certificate artwork is invalid.')
 root.replaceChildren(document.importNode(svg,true))
 const fields=root.querySelectorAll('text'),workshop=c.kind==='workshop',sessionDate=workshop&&c.starts,dateValue=sessionDate?new Date(Date.parse(sessionDate)+19800000):new Date(r.issued+'T00:00:00Z'),day=dateValue.getUTCDate()
-const ordinal=day>10&&day<14?'ᵗʰ':({1:'ˢᵗ',2:'ⁿᵈ',3:'ʳᵈ'}[day%10]||'ᵗʰ'),month=dateValue.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC')
+const ordinal=day>10&&day<14?'ᵗʰ':({1:'ˢᵗ',2:'ⁿᵈ',3:'ʳᵈ'}[day%10]||'ᵗʰ'),month=dateValue.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})
 const kind=workshop?'training program cum workshop':'self-paced course',labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”',(sessionDate?'conducted on ':'on ')+day+ordinal+' '+month+'.','Abhijit Fule','COURSE INSTRUCTOR']
 fields.forEach((x,j)=>{x.textContent=labels[j]})
 for(const j of [3,4,5]){const el=fields[j],width=el.getComputedTextLength(),max=j===3?985:1060;if(width>max){el.setAttribute('textLength',max);el.setAttribute('lengthAdjust','spacingAndGlyphs')}}
