@@ -1,51 +1,22 @@
 
 const $=q=>document.querySelector(q), D=$('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
-let data,all,seats,admin,view,filter='',timer,userEmail='',claims=[],claimsReady=true,payFilter='pending',quizzes=[],quizzesReady=true,quizTimer=null,activeQuiz=null,quizResult=null;
+let data,all,seats,admin,view,filter='',timer,userEmail='',userId='',claims=[],claimsReady=true,payFilter='pending',quizzes=[],quizzesReady=true,quizTimer=null,activeQuiz=null,quizResult=null;
 const PAYMENT_CONFIG={recipientEmail:'genomaze8@gmail.com',workshopFee:'79',upiId:'',payeeName:'GenoMaze',formEndpoint:''};
-function getClaim(classId,email=userEmail){const wanted=String(email||'').trim().toLowerCase();return claims.find(c=>+c.class_id===+classId&&(!admin||!wanted||String(c.email||'').trim().toLowerCase()===wanted))||null}
-function certificatePaymentStatus(r){const cl=getClaim(r.class,r.email);return r.revoked?'Revoked':cl?.status==='approved'?'Issued · payment approved':cl?.status==='pending'?'Payment pending review':cl?.status==='rejected'?'Payment rejected':'Payment not submitted'}
+function getClaim(classId,email=userEmail){const wanted=String(email||'').trim().toLowerCase();return claims.find(c=>{if(+c.class_id!==+classId)return false;if(admin)return !!wanted&&String(c.email||'').trim().toLowerCase()===wanted;if(Object.hasOwn(c,'user_id'))return !!userId&&String(c.user_id)===userId;return !!wanted&&String(c.email||'').trim().toLowerCase()===wanted})||null}
+function certificatePaymentStatus(r){if(r.revoked)return 'Revoked';const c=item(r.class);if(!c)return 'Invalid · class missing';if(c.kind==='course')return 'Issued · course';if(c.kind!=='workshop')return 'Invalid · class type unknown';const cl=getClaim(r.class,r.email);return cl?.status==='approved'?'Issued · payment approved':cl?.status==='pending'?'Payment pending review':cl?.status==='rejected'?'Payment rejected':r.code?'Invalid · payment unapproved':'Payment not submitted'}
 async function fetchClaims(){
   const {data:rows,error}=await client.rpc('gm_list_payments')
   if(error){claims=[];claimsReady=false;return}
   claims=Array.isArray(rows)?rows:[];claimsReady=true
 }
-const SEED_QUIZZES=[{
-  id:-1,
-  title:'Git and GitHub for Reproducible Analysis',
-  description:'Check your understanding of commits, collaboration, merge conflicts, reproducibility and software releases.',
-  level:'medium',
-  pass_mark:9,
-  marks_per_question:1,
-  time_limit_minutes:20,
-  shuffle_options:true,
-  show_explanations:true,
-  status:'Draft',
-  total:15,
-  questions:[
-    {question:'What is the main difference between Git and GitHub?',options:['Git hosts shared copies online, while GitHub records history only on your computer','Git records project history, while GitHub hosts a shared copy for collaboration','Git is used only for Python files, while GitHub is used for every other file type','Git reviews pull requests, while GitHub creates the local staging area'],correct:1,explanation:'Git keeps history on your computer and works offline. GitHub hosts a shared copy where teams review changes.'},
-    {question:'What does git add scripts/summary.py do?',options:['Uploads the script to GitHub','Saves a permanent snapshot in the history','Stages the current version of the script for the next commit','Creates a new branch containing the script'],correct:2,explanation:'git add places the selected content in the staging area. git commit then records it.'},
-    {question:'You stage a script, then edit it again. You run git commit without any other step. Which version is committed?',options:['The version that was staged','The latest version in the working folder','Both versions, as two separate commits','Neither version, because Git cancels the commit'],correct:0,explanation:'Git commits the staged content. Run git add again to include later edits.'},
-    {question:'Which command shows the changes that are staged for the next commit?',options:['git log --oneline','git remote -v','git branch --show-current','git diff --staged'],correct:3,explanation:'git diff --staged lets you review what will go into the next commit.'},
-    {question:'A file is already tracked by Git. You then add its name to .gitignore. What happens?',options:['Git deletes the file from your computer','The file stays tracked and remains in the history','The file is removed from all earlier commits','The file is moved to approved storage'],correct:1,explanation:'Ignore rules apply to untracked files. They do not remove files already tracked or clean the history.'},
-    {question:'You accidentally commit a password and push it to GitHub. What should you do immediately?',options:['Revoke or rotate the password','Add the file to .gitignore and continue','Delete the file in a new commit and continue','Create a new branch without the file'],correct:0,explanation:'Treat a leaked secret as exposed. Ignoring or deleting the file does not remove it from earlier history.'},
-    {question:'Which item is most suitable to keep in the Git repository?',options:['Raw sequencing files','Restricted participant data','A small synthetic test input','Large generated outputs'],correct:2,explanation:'Scripts, documentation and small synthetic test inputs belong in Git. Large or restricted data belongs in approved storage.'},
-    {question:'In git push -u origin main, what is origin?',options:['The first commit in the repository','The branch you are currently editing','The username of the repository owner','The local name for the remote GitHub URL'],correct:3,explanation:'origin is the name your local repository uses for the remote URL. main is the branch being pushed.'},
-    {question:'What does git pull --ff-only do if the local and remote histories have diverged?',options:['Overwrites your local commits with the remote ones','Stops without merging, so you can inspect the histories','Creates a merge commit automatically','Pushes your local commits to GitHub first'],correct:1,explanation:'The option allows only a fast-forward. If histories differ on both sides, Git stops.'},
-    {question:'What does git fetch origin do?',options:['Merges remote changes into your current branch','Uploads your current branch to GitHub','Downloads remote updates without changing your working files','Deletes uncommitted changes before updating'],correct:2,explanation:'Fetch updates references such as origin/main. Merging is a separate step.'},
-    {question:'Partner B is on show-units and runs git merge origin/main, which causes a conflict. In the conflicted file, what appears between <<<<<<< HEAD and =======?',options:['The version from B’s current branch','The version that A merged into main','The version from before either partner edited','The version Git recommends keeping'],correct:0,explanation:'HEAD is the current branch, here show-units. The other side comes from origin/main.'},
-    {question:'After editing a conflicted file to the agreed version and removing the markers, what should you do next?',options:['Run git merge --abort to save the resolution','Run git push straight away without committing','Delete the branch and open a new pull request','Test the script, then stage and commit the resolution'],correct:3,explanation:'Verify the output, then use git add and git commit to complete the merge before pushing.'},
-    {question:'What is the best way to check that a partner can reproduce your project?',options:['Run the script again in your own project folder','Have the partner clone it fresh and follow the README','Send the partner a screenshot of your output','Check that your latest commit has a clear message'],correct:1,explanation:'A fresh clone reveals missing instructions and dependencies on untracked local files.'},
-    {question:'What is a Git tag such as v1.0.0 used for?',options:['To hide a commit from collaborators','To start an independent line of new work','To give a specific commit a memorable name','To assign a DOI without using an archive'],correct:2,explanation:'A tag names a commit. A GitHub release builds on a tag, and Zenodo can archive the release and assign a DOI.'},
-    {question:'You want to cite the exact software version that produced your result. Which should you use?',options:['The Zenodo version DOI','The Zenodo concept DOI','The GitHub repository URL','The name of the main branch'],correct:0,explanation:'A version DOI identifies one archived version. The concept DOI refers to the project across all versions.'}
-  ]
-}];
 async function fetchQuizzes(){
   const {data:rows,error}=await client.rpc('gm_list_quizzes')
-  if(error){quizzes=admin?SEED_QUIZZES:[];quizzesReady=admin?!0:!1;return}
+  if(error){quizzes=[];quizzesReady=false;return}
   quizzes=Array.isArray(rows)?rows:[];quizzesReady=true
-  if(admin&&!quizzes.some(q=>q.title===SEED_QUIZZES[0].title))quizzes=[...quizzes,...SEED_QUIZZES]
 }
 const quizById=id=>quizzes.find(q=>+q.id===+id)
+const quizClassId=q=>Number(q?.class_id)>0?Number(q.class_id):null
+const quizForClass=id=>quizzes.find(q=>quizClassId(q)===Number(id))
 function clearQuizTimer(){if(quizTimer){clearInterval(quizTimer);quizTimer=null}}
 const icons={Overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',Workshops:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4',Courses:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',Quizzes:'M9 11l3 3 8-8M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',Payments:'M3 6h18v12H3zM3 10h18M7 15h4',Registrations:'M3 21v-2q0-5 6-5t6 5v2M9 3a4 4 0 1 1 0 8a4 4 0 1 1 0-8M16 4q6 3 0 7m1 4q5 0 5 6',Certificates:'M12 2a7 7 0 1 1 0 14a7 7 0 1 1 0-14M7 14l-1 8 6-3 6 3-1-8M9 9l2 2 4-4',Verify:'M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14M15 15l6 6',Switch:'M3 7h17l-4-4M21 17H4l4 4'}
 function icon(x){return `<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="${icons[x]||icons.Overview}"/></svg>`}
@@ -59,7 +30,7 @@ function toast(x){clearTimeout(timer);$('#toast').textContent=x;timer=setTimeout
 const client=window.makeClient('https://vigwokthqduhdnuyroxk.supabase.co','sb_publishable_tob8o1eUYNXrQ5WkuJ-sXQ_-cEjOubM',{auth:{flowType:'pkce',detectSessionInUrl:false}})
 const auth=client.auth, callback=location.origin+'/'
 async function request(op='read',p={}){
- if(op!=='verify'){const session=(await auth.getSession()).data.session;if(!session){login();throw Error('')}userEmail=session.user?.email||userEmail}
+ if(op!=='verify'){const session=(await auth.getSession()).data.session;if(!session){login();throw Error('')}userEmail=session.user?.email||userEmail;userId=session.user?.id||userId}
  const {data:result,error}=await client.rpc('studio_app',{op,p})
  if(error?.code==='PGRST301'){await logout();throw Error('Please sign in again.')}
  if(error)throw Error(error.code==='P0001'?error.message:'Unable to load your academy. Please retry.')
@@ -103,7 +74,7 @@ function login(mode='signin',note=''){
  }else msg.textContent=err.message
  }finally{b.disabled=false}}
 }
-async function logout(){clearQuizTimer();claims=[];quizzes=[];activeQuiz=null;quizResult=null;userEmail='';claimsReady=true;quizzesReady=true;payFilter='pending';await auth.signOut({scope:'local'});history.replaceState(null,'',location.pathname);login()}
+async function logout(){clearQuizTimer();claims=[];quizzes=[];activeQuiz=null;quizResult=null;userEmail='';userId='';claimsReady=true;quizzesReady=true;payFilter='pending';await auth.signOut({scope:'local'});history.replaceState(null,'',location.pathname);login()}
 async function start(){
  const q=new URLSearchParams(location.search)
  if(location.hash.startsWith('#access_token=')){
@@ -136,7 +107,7 @@ function modal(t,content){D.innerHTML=`<div class=row><h2>${esc(t)}</h2>${btn('C
 const roster=c=>go('Roster/'+c.id,'View roster →','plain')
 function overview(){
 let ws=all.filter(c=>c.kind==='workshop'),cs=all.filter(c=>c.kind==='course'),next=ws.filter(c=>!past(c)&&c.status==='Published').sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))[0],reg=seats.filter(r=>item(r.class)?.kind==='workshop')
-let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.filter(c=>c.status==='Published').length:seats.length-reg.length,admin?'Published courses':'Courses joined'],['Workshops',ws.filter(c=>!past(c)&&c.status==='Published').length,'Upcoming events'],['Certificates',seats.filter(r=>r.code&&!r.revoked&&getClaim(r.class,r.email)?.status==='approved').length,'Payment approved']]
+let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.filter(c=>c.status==='Published').length:seats.length-reg.length,admin?'Published courses':'Courses joined'],['Workshops',ws.filter(c=>!past(c)&&c.status==='Published').length,'Upcoming events'],['Certificates',seats.filter(r=>{const c=item(r.class);return r.code&&!r.revoked&&(c?.kind==='course'||c?.kind==='workshop'&&getClaim(r.class,r.email)?.status==='approved')}).length,'Valid and issued']]
 const pendingPay=admin?claims.filter(c=>c.status==='pending').length:0
 const pendingBar=admin&&pendingPay?`<div class=pay-alert><div><b>${pendingPay} payment${pendingPay===1?'':'s'} waiting for approval</b><p>Match each UTR against your PhonePe/UPI history and approve to unlock the learner’s certificate.</p></div>${go('Payments','Review payments →','red')}</div>`:''
 return title(admin?'Dashboard overview':'Welcome, '+String(data.name||'Learner').split(' ')[0],admin?'Manage teaching, payments, attendance and credentials.':'Continue your courses and see upcoming sessions.',admin?btn('+ New workshop',"edit('workshop')",'red'):go('Courses','Browse courses →','red'))+pendingBar+
@@ -165,41 +136,44 @@ function confirmCancel(id){modal('Release your seat?',btn('Cancel registration',
 async function study(id){if(!my(item(id)))await request('join',{id});jump('Study/'+id)}
 function learner(id){
 let c=item(id),r=c&&my(c);if(!r)return catalog('course')
-if(r.code){const cl=getClaim(id,r.email||userEmail);return cl?.status==='approved'?award(r.id):certifyView(id)}
+if(r.code){if(c.kind==='workshop'){const cl=getClaim(id,r.email||userEmail);return cl?.status==='approved'?award(r.id):certifyView(id)}return award(r.id)}
 let l=c.lessons[r.step]
 return title(c.title,'Lesson '+(r.step+1)+' of '+c.total)+meter(r.step,c.total)+`<div class=panel><h2>${esc(l.title)}</h2><div class=lesson>${esc(l.body)}</div><h3>${esc(l.question)}</h3>${l.options.map((v,k)=>btn(esc(v),`grade(${id},${r.step},${k})`,'answer')).join('')}<p id=reply role=status></p></div>`}
 async function grade(id,step,choice){
 let d=await request('answer',{id,step,choice});if(!d.ok){$('#reply').textContent='Try again. Review the example above.';return}
 let seat=d.seats.find(r=>r.class===id&&r.mine)
 if(seat.code){jump('Certify/'+id);toast('Quiz passed! Unlock your certificate for ₹79.')}else{await load();toast('Correct. Progress saved.')}}
-function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Confirm attendance and completion of the hands-on tasks to issue the certificate?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'The learner can immediately download their certificate.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
+function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Mark this learner as attended?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'Attendance is a separate record. A workshop certificate must not be created or verified until the learner has passed the linked quiz and their payment has been approved.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
 function records(cert,id){
 let c=item(id)
-return title(c?.title||(cert?'Certificates':'Workshop registrations'),cert?'Certificate IDs are not proof of payment. A PDF is available only after payment approval.':'Search by name, email or workshop.',cert?go('Verify','Verify ID →','dark'):go('Workshops','Workshops →'))+`<div class=tools><input aria-label="Search records" placeholder="Search records" id=find oninput="rows()"><select aria-label="Status" id=status onchange="rows()"><option>All statuses</option>${(cert?['Issued · payment approved','Payment pending review','Payment rejected','Payment not submitted','Revoked']:['Registered','Attended']).map(x=>'<option>'+x+'</option>').join('')}</select></div><div class=panel id=records data-id="${id||''}" data-cert="${+cert}"></div>`}
+return title(c?.title||(cert?'Certificates':'Workshop registrations'),cert?'Workshop certificates require an approved payment. Free course certificates are issued from course completion.':'Search by name, email or workshop.',cert?go('Verify','Verify ID →','dark'):go('Workshops','Workshops →'))+`<div class=tools><input aria-label="Search records" placeholder="Search records" id=find oninput="rows()"><select aria-label="Status" id=status onchange="rows()"><option>All statuses</option>${(cert?['Issued · payment approved','Issued · course','Payment pending review','Payment rejected','Payment not submitted','Invalid · payment unapproved','Revoked']:['Registered','Attended']).map(x=>'<option>'+x+'</option>').join('')}</select></div><div class=panel id=records data-id="${id||''}" data-cert="${+cert}"></div>`}
 function rows(){
 const root=$('#records'),id=+root.dataset.id,isCert=+root.dataset.cert
 let match=seats.map(r=>{
 let c=item(r.class),claim=getClaim(r.class,r.email),status=isCert?certificatePaymentStatus(r):r.attended?'Attended':'Registered'
 if(!c||(id&&r.class!==id)||(isCert?!r.code:c.kind!=='workshop')||($('#status').value!=='All statuses'&&$('#status').value!==status)||![r.name,r.email,c.title,r.code].join(' ').toLowerCase().includes($('#find').value.toLowerCase()))return ''
-let actions=isCert?(claim?.status==='approved'&&!r.revoked?go('Award/'+r.id,'View certificate','plain'):go('Payments','Review payment','plain')):r.code?go('Award/'+r.id,'View','plain'):''
-if(admin&&isCert&&claim?.status==='approved')actions+=btn(r.revoked?'Restore':'Revoke',`confirmAction('${r.revoked?'restore':'revoke'}',${r.id})`)
-if(admin&&!isCert&&!r.attended)actions+=past(c)?btn('Mark attended',`confirmAction('attend',${r.id})`,'dark'):'<span class=stamp>Awaiting session</span>'
-const detail=isCert?(claim?.status==='approved'&&!r.revoked?r.code:'Certificate locked until payment approval'):date(c.starts)
-return `<div class=entry><div><b>${esc(r.name||'Learner')}</b><p>${esc(admin?r.email:status)}</p></div><div>${esc(r.subject||c.title)}<p>${esc(detail)}</p></div>${badge(status,status==='Issued · payment approved'||status==='Attended'?'green':status==='Revoked'||status==='Payment rejected'?'rose':'amber')}<span class=actions>${actions}</span></div>`
+const certificateApproved=c.kind==='course'||c.kind==='workshop'&&claim?.status==='approved'
+let actions=isCert?(r.revoked?'':certificateApproved?go('Award/'+r.id,'View certificate','plain'):go('Payments','Review payment','plain')):r.code?(c.kind==='workshop'&&claim?.status!=='approved'?go('Payments','Review payment','plain'):go('Award/'+r.id,'View','plain')):''
+if(admin&&isCert&&!r.revoked)actions+=btn('Revoke',`confirmAction('revoke',${r.id})`)
+else if(admin&&isCert&&certificateApproved&&r.revoked)actions+=btn('Restore',`confirmAction('restore',${r.id})`)
+if(admin&&!isCert&&!r.attended)actions+=past(c)?'<span class=stamp title="The current Supabase function can issue a code during attendance marking. Keep this paused until the payment-safe backend migration is applied.">Attendance update paused · backend fix needed</span>':'<span class=stamp>Awaiting session</span>'
+const detail=isCert?(certificateApproved&&!r.revoked?r.code:status==='Invalid · payment unapproved'?'Existing certificate code blocked: payment not approved':'Certificate locked until payment approval'):date(c.starts)
+return `<div class=entry><div><b>${esc(r.name||'Learner')}</b><p>${esc(admin?r.email:status)}</p></div><div>${esc(r.subject||c.title)}<p>${esc(detail)}</p></div>${badge(status,status==='Issued · payment approved'||status==='Issued · course'||status==='Attended'?'green':status==='Revoked'||status==='Payment rejected'||status==='Invalid · payment unapproved'?'rose':'amber')}<span class=actions>${actions}</span></div>`
 }).filter(Boolean);root.innerHTML=`<b>${match.length} matching records</b>`+match.join('')}
 function award(id){
 let r=seats.find(x=>x.id===id&&x.code);if(!r)return '<p>Certificate unavailable.</p>'
 if(r.revoked)return title('Certificate revoked',r.code)
-if(getClaim(r.class,r.email||userEmail)?.status!=='approved')return title('Certificate not issued','The certificate becomes available after the payment is approved.',admin?go('Payments','Review payment →','red'):go('Certificates','Back to My Certificates'))
+const c=item(r.class);if(!c||!['course','workshop'].includes(c.kind))return title('Certificate unavailable','The workshop or course linked to this record could not be found.',go('Certificates','Back to My Certificates'))
+if(c.kind==='workshop'&&getClaim(r.class,r.email||userEmail)?.status!=='approved')return title('Certificate not issued','The workshop certificate becomes available only after payment approval.',admin?go('Payments','Review payment →','red'):go('Certificates','Back to My Certificates'))
 return `<div class=noPrint>${title('Certificate of completion',r.code,btn('Print / Save PDF','print()','dark')+go('Verify/'+r.code,'Verify ID'))}</div><div class="panel cert">${template}</div>`}
 function verify(code){return title('Certificate verification','Check a certificate against the GenoMaze registry.')+`<form class=panel onsubmit="event.preventDefault();lookup()">${field('Certificate ID','code',code)}<button class=red>Verify certificate</button><div id=result role=status></div></form>`}
-async function lookup(){let r=await request('verify',{code:$('input').value});$('#result').innerHTML=!r.code?'<p>No matching record.</p>':r.revoked?'<p class=error>Revoked · This certificate is no longer valid.</p>':`<div class=panel>${badge('Verified','green')}<h2>${esc(r.recipient)}</h2><p>${esc(r.subject)} · ${esc(r.issued)}</p></div>`}
+async function lookup(){let r=await request('verify',{code:$('input').value});if(!r.code){$('#result').innerHTML='<p>No matching record.</p>';return}if(r.revoked){$('#result').innerHTML='<p class=error>Revoked · This certificate is no longer valid.</p>';return}const secureCourse=r.certificate_kind==='course'&&r.verified===true;const secureWorkshop=r.certificate_kind==='workshop'&&r.verified===true&&r.payment_approved===true&&r.attended===true;if(!secureCourse&&!secureWorkshop){$('#result').innerHTML='<p class=error>Verification is unavailable because the backend did not confirm the certificate type, workshop attendance, and payment approval. Please contact GenoMaze before relying on this certificate.</p>';return}$('#result').innerHTML=`<div class=panel>${badge('Verified','green')}<h2>${esc(r.recipient)}</h2><p>${esc(r.subject)} · ${esc(r.issued)}</p></div>`}
 function myCertificates(){
-const earned=seats.filter(r=>r.code&&!r.revoked&&item(r.class))
-for(const q of quizzes.filter(q=>q.best_attempt?.passed&&item(q.id)))if(!earned.some(r=>+r.class===+q.id))earned.push({id:null,class:q.id,code:null,revoked:false})
+const earned=seats.filter(r=>{const c=item(r.class);return r.code&&!r.revoked&&(c?.kind==='course'||c?.kind==='workshop'&&getClaim(r.class,r.email||userEmail)?.status==='approved')})
+for(const q of quizzes.filter(q=>q.best_attempt?.passed)){const classId=quizClassId(q),c=classId&&item(classId);if(c?.kind==='workshop'&&!earned.some(r=>+r.class===classId))earned.push({id:null,class:classId,code:null,revoked:false})}
 const cards=earned.map(r=>{
-const c=item(r.class),cl=getClaim(c.id,userEmail),approved=cl?.status==='approved',pending=cl?.status==='pending',rejected=cl?.status==='rejected'
-const pill=approved&&r.code?badge('Verified & issued','green'):approved?badge('Approved · issuing','amber'):pending?badge('Payment pending review','amber'):rejected?badge('Payment rejected','rose'):badge('Quiz passed · payment needed','rose')
+const c=item(r.class),cl=getClaim(c.id,userEmail),approved=cl?.status==='approved',pending=cl?.status==='pending',rejected=cl?.status==='rejected',courseIssued=c.kind==='course'&&!!r.code
+const pill=courseIssued||approved&&r.code?badge('Verified & issued','green'):approved?badge('Approved · issuing','amber'):pending?badge('Payment pending review','amber'):rejected?badge('Payment rejected','rose'):badge('Quiz passed · payment needed','rose')
 const titleText=cl?.class_title||c.title
 const summary=pending?`Certificate Claim — ${titleText}\nFull Name: ${cl.name}\nEmail: ${cl.email}\nAmount Paid: ₹${cl.amount}\nPayment reference: ${cl.utr}`:''
 const mailHref=pending?`mailto:${PAYMENT_CONFIG.recipientEmail}?subject=${encodeURIComponent(`Certificate Claim: ${titleText} (${cl.name})`)}&body=${encodeURIComponent(summary+'\n\n(Optional: attach your payment screenshot)')}`:''
@@ -207,7 +181,7 @@ return `<article class="panel cert-item">
 <div class=row>${pill}<span class=meta>${esc(c.kind==='workshop'?'Workshop':'Course')}</span></div>
 <h2>${esc(c.title)}</h2>
 ${pending?`<p class=cert-meta>Payment reference: <code>${esc(cl.utr)}</code> · Amount: <strong>₹${esc(cl.amount)}</strong> · Awaiting admin approval.</p><div class=actions><a class=dark href="${mailHref}">Send email proof ↗</a><button type=button class=plain data-copy="${esc(summary)}" onclick="copyText(this.dataset.copy,this)">Copy details</button></div>`
-:approved&&r.code?`<p class=cert-meta>Certificate ID: <code>${esc(r.code)}</code></p><div class=actions>${go('Award/'+r.id,'View & Download PDF →','dark')}${go('Verify/'+r.code,'Verify ID')}</div>`
+: (courseIssued||approved&&r.code)?`<p class=cert-meta>Certificate ID: <code>${esc(r.code)}</code></p><div class=actions>${go('Award/'+r.id,'View & Download PDF →','dark')}${go('Verify/'+r.code,'Verify ID')}</div>`
 :approved?`<p class=cert-meta>Your payment is approved. Your workshop certificate is being issued; refresh this page shortly.</p>`
 :rejected?`<p class=cert-meta>${esc(cl.note||'We could not verify payment reference '+cl.utr+'. Please double-check your receipt and resubmit.')}</p><div class=actions>${go('Certify/'+c.id,'Resubmit payment reference →','red')}</div>`
 :`<p class=cert-meta>Your assessment is complete. Submit your payment reference and wait for admin approval before your certificate is issued.</p><div class=actions>${go('Certify/'+c.id,'Submit payment →','red')}</div>`}
@@ -217,13 +191,14 @@ return title('My Certificates','Pass the assessment, submit payment, then downlo
 (cards?`<div class=cert-grid>${cards}</div>`:`<div class="panel empty-state"><h2>No certificate available yet</h2><p>Pass the workshop quiz to start your certificate claim.</p><div class=actions>${go('Quizzes','Open quizzes →','red')}${go('Workshops','Workshops →')}</div></div>`)}
 async function copyText(text,el){try{await navigator.clipboard.writeText(text);const prev=el.textContent;el.textContent='Copied ✓';setTimeout(()=>el.textContent=prev,2000)}catch{toast('Copy manually from the summary')}}
 function certifyView(id){
-const qItem=quizById(id)
-const c=item(id)||(qItem?{id:qItem.id,title:qItem.title,kind:'workshop'}:all.find(x=>x.kind==='workshop'||x.kind==='course'))
+const c=item(id),qItem=quizForClass(id)
 if(!c)return myCertificates()
+if(c.kind!=='workshop'){const courseSeat=my(c);return courseSeat?.code?award(courseSeat.id):myCertificates()}
 const cl=getClaim(c.id,userEmail),s=my(c)
-const passed=!!qItem?.best_attempt?.passed||!!s?.code
+const passed=!!qItem?.best_attempt?.passed
 const stepBack=go('Certificates','← Back to My Certificates','plain')
-if(!passed)return title('Pass the quiz first','Complete the workshop quiz before submitting a certificate payment claim.',go('Quiz/'+id,'Open workshop quiz →','red')+go('Certificates','Back to My Certificates'))
+if(!qItem)return title('Workshop assessment not ready','A quiz has not been linked to this workshop yet. No certificate payment can be submitted.',go('Quizzes','View quizzes →','red')+go('Certificates','Back to My Certificates'))
+if(!passed)return title('Pass the quiz first','Complete the quiz linked to this workshop before submitting a certificate payment claim.',go('Quiz/'+qItem.id,'Open workshop quiz →','red')+go('Certificates','Back to My Certificates'))
 if(cl?.status==='approved'&&s?.code)return award(s.id)
 if(cl?.status==='approved'&&!s?.code)return title('Payment approved','Your certificate is being issued. Refresh this page shortly.',stepBack)+`<div class="panel empty-state"><p>Your payment is approved, but the certificate record has not arrived yet. Please refresh in a moment. If it remains unavailable, contact <a href="mailto:${PAYMENT_CONFIG.recipientEmail}" class=inline-link>${PAYMENT_CONFIG.recipientEmail}</a>.</p></div>`
 const pending=cl?.status==='pending',rejected=cl?.status==='rejected'
@@ -328,7 +303,7 @@ root.innerHTML=`<b class=pay-count>${list.length} payment${list.length===1?'':'s
   const st=c.status==='approved'?badge('Approved','green'):c.status==='rejected'?badge('Rejected','rose'):badge('Pending','amber')
   const when=c.created_at?new Date(c.created_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'})+' IST':''
   const actions=c.status==='pending'
-    ?btn('Approve & issue','reviewPayment('+c.id+",'approved')",'red')+btn('Reject','openReject('+c.id+')')
+  ?btn('Approve payment','reviewPayment('+c.id+",'approved')",'red')+btn('Reject','openReject('+c.id+')')
     :c.status==='approved'
     ?btn('Move to pending','openResetPayment('+c.id+')','plain')
     :btn('Approve anyway','reviewPayment('+c.id+",'approved')",'dark')
@@ -346,7 +321,7 @@ async function reviewPayment(id,status,note=null){
     if(error)throw Error(error.message)
     if(D.open)D.close()
     await load()
-    toast(status==='approved'?'Payment approved — certificate unlocked!':status==='rejected'?'Payment rejected. Learner can resubmit a payment reference.':'Payment moved back to pending.')
+    toast(status==='approved'?'Payment approved. Certificate status refreshed.':status==='rejected'?'Payment rejected. Learner can resubmit a payment reference.':'Payment moved back to pending.')
   }catch(e){if(D.open&&$('#err'))$('#err').textContent=e.message;else toast(e.message)}}
 function openReject(id){
   const c=claims.find(x=>x.id===id);if(!c)return
@@ -357,7 +332,7 @@ function openResetPayment(id){
 function quizzesCatalog(){
 if(!quizzesReady){
   return title('Quizzes','Assessments with 4-option MCQs, timer, pass mark and explanations.')+
-  `<div class="panel empty-state"><h2>Supabase setup required</h2><p>${admin?'Run <code>supabase/quizzes.sql</code> in your Supabase Dashboard → SQL Editor to enable standalone quizzes and seed “Git and GitHub for Reproducible Analysis” as a Draft.':'Quizzes are not available right now. Please check back soon.'}</p>${admin?`<div class=actions>${btn('Retry connection','load()','red')}</div>`:''}</div>`
+  `<div class="panel empty-state"><h2>Supabase setup required</h2><p>${admin?'The quiz service could not be reached. Check the Supabase connection and refresh before editing or publishing quizzes.':'Quizzes are unavailable right now. Please try again shortly.'}</p>${admin?`<div class=actions>${btn('Retry connection','load()','red')}</div>`:''}</div>`
 }
 if(!quizzes.length){
   return title('Quizzes','Check your understanding and unlock certification after passing.',admin?go('QuizEdit','+ New quiz','red'):'')+
@@ -365,17 +340,18 @@ if(!quizzes.length){
 }
 return title('Quizzes',admin?'Create, edit and preview drafts before publishing. Learners only see Published quizzes.':'Timed assessments · Pass to unlock your certificate.',admin?go('QuizEdit','+ New quiz','red'):'')+
 `<div class=cards>${quizzes.map(q=>{
-  const best=q.best_attempt,cl=getClaim(q.id,userEmail),tot=q.total*q.marks_per_question,pct=tot?Math.round((q.pass_mark/tot)*100):0
-  const pill=admin?badge(q.status,q.status==='Published'?'green':q.status==='Draft'?'amber':''):cl?.status==='approved'?badge('Certified','green'):best?.passed?badge('Passed · '+Math.round((best.score/best.total)*100)+'%','green'):badge(q.level,'')
+  const best=q.best_attempt,classId=quizClassId(q),cl=classId?getClaim(classId,userEmail):null,tot=q.total*q.marks_per_question,pct=tot?Math.round((q.pass_mark/tot)*100):0
+  const pill=admin?badge(q.status,q.status==='Published'?'green':q.status==='Draft'?'amber':''):cl?.status==='approved'?badge('Certified','green'):best?.passed?badge(classId?'Passed · '+Math.round((best.score/best.total)*100)+'%':'Passed · no workshop linked',classId?'green':'amber'):badge(q.level,'')
   const actions=admin
     ?go('QuizEdit/'+q.id,'Edit','dark')+go('QuizPreview/'+q.id,'Preview →')+(q.status==='Published'?btn('Set Draft',`setQuizStatus(${q.id},'Draft')`):btn('Publish',`setQuizStatus(${q.id},'Published')`,'red'))
     :best?.passed
-      ?(cl?.status==='approved'?go('Certificates','My Certificates →','dark'):go('Certify/'+q.id,'Get certificate →','red'))+go('Quiz/'+q.id,'Retake quiz')
+      ?(classId?(cl?.status==='approved'?go('Certificates','My Certificates →','dark'):go('Certify/'+classId,'Get certificate →','red')):'')+go('Quiz/'+q.id,'Retake quiz')
       :go('Quiz/'+q.id,best?'Retake quiz →':'Start quiz →','red')
   return `<div class=panel>
     <div class=row>${pill}${icon('Quizzes')}</div>
     <h2>${esc(q.title)}</h2>
     <p>${esc(q.description)}</p>
+    ${admin&&!classId?`<p class=muted>No workshop linked for certificate payments.</p>`:classId&&item(classId)?`<p class=muted>Linked workshop: ${esc(item(classId).title)}</p>`:''}
     <b>${q.total} questions · ${q.time_limit_minutes} min · Pass ${pct}%</b>
     <p>${esc(q.level[0].toUpperCase()+q.level.slice(1))} level · ${q.marks_per_question} mark each · No negative marking</p>
     <div class=actions>${actions}</div>
@@ -448,6 +424,7 @@ function quizEditor(id){
         <label>Time limit (min)<input name=time_limit type=number min=1 max=180 required value="${q.time_limit_minutes||20}"></label>
         <label>Visibility<select name=status>${['Draft','Published','Archived'].map(s=>`<option ${q.status===s?'selected':''}>${s}</option>`).join('')}</select></label>
       </div>
+      <label>Workshop linked to certificate<select name=workshop_id><option value="">Not linked</option>${all.filter(c=>c.kind==='workshop').map(c=>`<option value="${c.id}" ${quizClassId(q)===c.id?'selected':''}>${esc(c.title)}</option>`).join('')}</select><span class=muted>A quiz pass can open certificate payment only for this workshop.</span></label>
       <div class=quiz-toggles>
         <label class=quiz-check><input type=checkbox name=shuffle ${q.shuffle_options!==false?'checked':''}><span>Shuffle question options for learners</span></label>
         <label class=quiz-check><input type=checkbox name=explain ${q.show_explanations!==false?'checked':''}><span>Show correct answers and explanations after submission</span></label>
@@ -487,11 +464,20 @@ async function saveQuizEditor(e){
   }
   b.disabled=true;b.textContent='Saving…'
   try{
-    const {error}=await client.rpc('gm_save_quiz',payload)
+    const {data:saved,error}=await client.rpc('gm_save_quiz',payload)
     if(error)throw Error(error.message)
+    const returned=Array.isArray(saved)?saved[0]:saved
+    const savedId=rawId||Number(returned?.id??returned?.quiz_id??returned)||null
+    const workshopId=Number(f.workshop_id?.value)||null
+    const wasLinked=rawId&&quizClassId(quizById(rawId))
+    if(workshopId||wasLinked){
+      if(!savedId)throw Error('Quiz saved, but Supabase did not return its ID; its workshop link was not changed.')
+      const {error:linkError}=await client.rpc('gm_link_quiz',{p_quiz_id:savedId,p_class_id:workshopId})
+      if(linkError)throw Error('Quiz saved, but the workshop link was not saved. Apply the local certificate-gate database migration before linking it. '+linkError.message)
+    }
     await load()
     jump('Quizzes')
-    toast('Quiz saved!')
+    toast('Quiz and workshop link saved.')
   }catch(err){toast(err.message)}
   finally{b.disabled=false;b.textContent='Save quiz →'}
 }
@@ -559,10 +545,11 @@ async function submitQuiz(id){
 }
 function quizResultView(q,res){
   const letters=['A','B','C','D']
-  return title(q.title,res.passed?'Congratulations — you passed!':'Score below pass mark. Review the explanations and try again.',go('Quizzes','← All Quizzes')+(res.passed?go('Certify/'+q.id,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red'):btn('Retake quiz →',`quizResult=null;activeQuiz=null;load()`,'red')))+
+  const classId=quizClassId(q)
+  return title(q.title,res.passed?'Congratulations — you passed!':'Score below pass mark. Review the explanations and try again.',go('Quizzes','← All Quizzes')+(res.passed&&classId?go('Certify/'+classId,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red'):btn('Retake quiz →',`quizResult=null;activeQuiz=null;load()`,'red')))+
   `<div class="cert-banner ${res.passed?'':'quiz-fail'}">
     <span class=check-circle>${res.passed?'✓':'!'}</span>
-    <div><small>${res.passed?'Quiz passed':'Not passed yet'}</small><h1>You scored ${res.score} out of ${res.total}</h1><p>Pass mark: ${res.pass_mark}/${res.total}.${res.passed?' You can now unlock your official verifiable GenoMaze certificate for ₹'+PAYMENT_CONFIG.workshopFee+'.':''}</p></div>
+    <div><small>${res.passed?'Quiz passed':'Not passed yet'}</small><h1>You scored ${res.score} out of ${res.total}</h1><p>Pass mark: ${res.pass_mark}/${res.total}.${res.passed&&classId?' You can now submit payment for the workshop certificate.':res.passed?' This quiz is not linked to a workshop, so it cannot open certificate payment.':''}</p></div>
     <div class=price-tag>${res.score}/${res.total}</div>
   </div>
   <div class=quiz-list>${(res.review||[]).map((r,i)=>`<div class="panel quiz-q">
