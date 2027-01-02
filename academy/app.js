@@ -3,7 +3,7 @@ const $=q=>document.querySelector(q), D=$('dialog'),esc=x=>String(x??'').replace
 let data,all,seats,admin,view,filter='',timer,userEmail='',userId='',claims=[],claimsReady=true,payFilter='pending',quizzes=[],quizzesReady=true,quizTimer=null,activeQuiz=null,quizResult=null;
 const PAYMENT_CONFIG={recipientEmail:'genomaze8@gmail.com',workshopFee:'79',upiId:'',payeeName:'GenoMaze',formEndpoint:''};
 function getClaim(classId,email=userEmail){const wanted=String(email||'').trim().toLowerCase();return claims.find(c=>{if(+c.class_id!==+classId)return false;if(admin)return !!wanted&&String(c.email||'').trim().toLowerCase()===wanted;if(Object.hasOwn(c,'user_id'))return !!userId&&String(c.user_id)===userId;return !!wanted&&String(c.email||'').trim().toLowerCase()===wanted})||null}
-function certificatePaymentStatus(r){if(r.revoked)return 'Revoked';const c=item(r.class);if(!c)return 'Invalid · class missing';if(c.kind==='course')return 'Issued · course';if(c.kind!=='workshop')return 'Invalid · class type unknown';const cl=getClaim(r.class,r.email);return cl?.status==='approved'?'Issued · payment approved':cl?.status==='pending'?'Payment pending review':cl?.status==='rejected'?'Payment rejected':r.code?'Invalid · payment unapproved':'Payment not submitted'}
+function certificatePaymentStatus(r){if(r.revoked)return 'Revoked';const c=item(r.class);if(!c)return 'Invalid · class missing';if(c.kind==='course')return 'Issued · course';if(c.kind!=='workshop')return 'Invalid · class type unknown';const cl=getClaim(r.class,r.email);return cl?.status==='approved'?(r.code&&r.certificate_ready?'Issued · payment approved':'Approved · requirements pending'):cl?.status==='pending'?'Payment pending review':cl?.status==='rejected'?'Payment rejected':r.code?'Invalid · payment unapproved':'Payment not submitted'}
 async function fetchClaims(){
   const {data:rows,error}=await client.rpc('gm_list_payments')
   if(error){claims=[];claimsReady=false;return}
@@ -109,7 +109,7 @@ function modal(t,content){D.innerHTML=`<div class=row><h2>${esc(t)}</h2>${btn('C
 const roster=c=>go('Roster/'+c.id,'View roster →','plain')
 function overview(){
 let ws=all.filter(c=>c.kind==='workshop'),cs=all.filter(c=>c.kind==='course'),next=ws.filter(c=>!past(c)&&c.status==='Published').sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))[0],reg=seats.filter(r=>item(r.class)?.kind==='workshop')
-let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.filter(c=>c.status==='Published').length:seats.length-reg.length,admin?'Published courses':'Courses joined'],['Workshops',ws.filter(c=>!past(c)&&c.status==='Published').length,'Upcoming events'],['Certificates',seats.filter(r=>{const c=item(r.class);return r.code&&!r.revoked&&(c?.kind==='course'||c?.kind==='workshop'&&getClaim(r.class,r.email)?.status==='approved')}).length,'Valid and issued']]
+let counts=[['Registrations',reg.length,'Workshop seats'],['Courses',admin?cs.filter(c=>c.status==='Published').length:seats.length-reg.length,admin?'Published courses':'Courses joined'],['Workshops',ws.filter(c=>!past(c)&&c.status==='Published').length,'Upcoming events'],['Certificates',seats.filter(r=>{const c=item(r.class);return r.code&&!r.revoked&&(c?.kind==='course'||c?.kind==='workshop'&&r.certificate_ready&&getClaim(r.class,r.email)?.status==='approved')}).length,'Valid and issued']]
 const pendingPay=admin?claims.filter(c=>c.status==='pending').length:0
 const pendingBar=admin&&pendingPay?`<div class=pay-alert><div><b>${pendingPay} payment${pendingPay===1?'':'s'} waiting for approval</b><p>Match each UTR against your PhonePe/UPI history and approve to unlock the learner’s certificate.</p></div>${go('Payments','Review payments →','red')}</div>`:''
 return title(admin?'Dashboard overview':'Welcome, '+String(data.name||'Learner').split(' ')[0],admin?'Manage teaching, payments, attendance and credentials.':'Continue your courses and see upcoming sessions.',admin?btn('+ New workshop',"edit('workshop')",'red'):go('Courses','Browse courses →','red'))+pendingBar+
@@ -144,59 +144,66 @@ function confirmCancel(id){modal('Release your seat?',btn('Cancel registration',
 async function study(id){if(!my(item(id)))await request('join',{id});jump('Study/'+id)}
 function learner(id){
 let c=item(id),r=c&&my(c);if(!r)return catalog('course')
-if(r.code){if(c.kind==='workshop'){const cl=getClaim(id,r.email||userEmail);return cl?.status==='approved'?award(r.id):certifyView(id)}return award(r.id)}
+if(r.code){if(c.kind==='workshop'){const cl=getClaim(id,r.email||userEmail);return cl?.status==='approved'&&r.certificate_ready?award(r.id):certifyView(id)}return award(r.id)}
 let l=c.lessons[r.step]
 return title(c.title,'Lesson '+(r.step+1)+' of '+c.total)+meter(r.step,c.total)+`<div class=panel><h2>${esc(l.title)}</h2><div class=lesson>${esc(l.body)}</div><h3>${esc(l.question)}</h3>${l.options.map((v,k)=>btn(esc(v),`grade(${id},${r.step},${k})`,'answer')).join('')}<p id=reply role=status></p></div>`}
 async function grade(id,step,choice){
 let d=await request('answer',{id,step,choice});if(!d.ok){$('#reply').textContent='Try again. Review the example above.';return}
 let seat=d.seats.find(r=>r.class===id&&r.mine)
 if(seat.code){jump('Certify/'+id);toast('Quiz passed! Your certificate claim is ready.')}else{await load();toast('Correct. Progress saved.')}}
-function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Mark this learner as attended?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'Attendance is a separate record. A workshop certificate must not be created or verified until the learner has passed the linked quiz and their payment has been approved.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
+function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Mark this learner as attended?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'Attendance is recorded separately. A workshop certificate is issued only after payment approval, attendance, and a passing linked quiz.':op==='revoke'?'The verification page will show this certificate as revoked.':'Restoration is allowed only while approved payment, attendance, and a passing linked quiz are all on record.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
 function records(cert,id){
 let c=item(id)
-return title(c?.title||(cert?'Certificates':'Workshop registrations'),cert?'Workshop certificates require an approved payment. Free course certificates are issued from course completion.':'Search by name, email or workshop.',cert?go('Verify','Verify ID →','dark'):go('Workshops','Workshops →'))+`<div class=tools><input aria-label="Search records" placeholder="Search records" id=find oninput="rows()"><select aria-label="Status" id=status onchange="rows()"><option>All statuses</option>${(cert?['Issued · payment approved','Issued · course','Payment pending review','Payment rejected','Payment not submitted','Invalid · payment unapproved','Revoked']:['Registered','Attended']).map(x=>'<option>'+x+'</option>').join('')}</select></div><div class=panel id=records data-id="${id||''}" data-cert="${+cert}"></div>`}
+ return title(c?.title||(cert?'Certificates':'Workshop registrations'),cert?'Workshop certificates require approved payment, confirmed attendance, and a passing linked quiz. Free course certificates follow course completion.':'Search by name, email or workshop.',cert?go('Verify','Verify ID →','dark'):go('Workshops','Workshops →'))+`<div class=tools><input aria-label="Search records" placeholder="Search records" id=find oninput="rows()"><select aria-label="Status" id=status onchange="rows()"><option>All statuses</option>${(cert?['Issued · payment approved','Issued · course','Approved · requirements pending','Payment pending review','Payment rejected','Payment not submitted','Invalid · payment unapproved','Revoked']:['Registered','Attended']).map(x=>'<option>'+x+'</option>').join('')}</select></div><div class=panel id=records data-id="${id||''}" data-cert="${+cert}"></div>`}
 function rows(){
 const root=$('#records'),id=+root.dataset.id,isCert=+root.dataset.cert
 let match=seats.map(r=>{
 let c=item(r.class),claim=getClaim(r.class,r.email),status=isCert?certificatePaymentStatus(r):r.attended?'Attended':'Registered'
 if(!c||(id&&r.class!==id)||(isCert?!r.code:c.kind!=='workshop')||($('#status').value!=='All statuses'&&$('#status').value!==status)||![r.name,r.email,c.title,r.code].join(' ').toLowerCase().includes($('#find').value.toLowerCase()))return ''
-const certificateApproved=c.kind==='course'||c.kind==='workshop'&&claim?.status==='approved'
+const certificateApproved=c.kind==='course'||c.kind==='workshop'&&claim?.status==='approved'&&r.certificate_ready
 let actions=isCert?(r.revoked?'':certificateApproved?go('Award/'+r.id,'View certificate','plain'):go('Payments','Review payment','plain')):r.code?(c.kind==='workshop'&&claim?.status!=='approved'?go('Payments','Review payment','plain'):go('Award/'+r.id,'View','plain')):''
 if(admin&&isCert&&!r.revoked)actions+=btn('Revoke',`confirmAction('revoke',${r.id})`)
-else if(admin&&isCert&&certificateApproved&&r.revoked)actions+=btn('Restore',`confirmAction('restore',${r.id})`)
-if(admin&&!isCert&&!r.attended)actions+=past(c)?'<span class=stamp title="The current Supabase function can issue a code during attendance marking. Keep this paused until the payment-safe backend migration is applied.">Attendance update paused · backend fix needed</span>':'<span class=stamp>Awaiting session</span>'
-const detail=isCert?(certificateApproved&&!r.revoked?r.code:status==='Invalid · payment unapproved'?'Existing certificate code blocked: payment not approved':'Certificate locked until payment approval'):date(c.starts)
+else if(admin&&isCert&&r.revoked&&(c.kind==='course'||claim?.status==='approved'&&r.attended))actions+=btn('Restore',`confirmAction('restore',${r.id})`)
+if(admin&&!isCert&&!r.attended)actions+=past(c)?btn('Mark attended',`confirmAction('attend',${r.id})`,'plain'):'<span class=stamp>Awaiting session</span>'
+const detail=isCert?(certificateApproved&&!r.revoked?r.code:status==='Invalid · payment unapproved'?'Existing certificate record is blocked':'Certificate unavailable until requirements are complete'):date(c.starts)
 return `<div class=entry><div><b>${esc(r.name||'Learner')}</b><p>${esc(admin?r.email:status)}</p></div><div>${esc(r.subject||c.title)}<p>${esc(detail)}</p></div>${badge(status,status==='Issued · payment approved'||status==='Issued · course'||status==='Attended'?'green':status==='Revoked'||status==='Payment rejected'||status==='Invalid · payment unapproved'?'rose':'amber')}<span class=actions>${actions}</span></div>`
 }).filter(Boolean);root.innerHTML=`<b>${match.length} matching records</b>`+match.join('')}
 function award(id){
 let r=seats.find(x=>x.id===id&&x.code);if(!r)return '<p>Certificate unavailable.</p>'
-if(r.revoked)return title('Certificate revoked',r.code)
+if(r.revoked)return title('Certificate revoked','This certificate is no longer valid.')
 const c=item(r.class);if(!c||!['course','workshop'].includes(c.kind))return title('Certificate unavailable','The workshop or course linked to this record could not be found.',go('Certificates','Back to My Certificates'))
-if(c.kind==='workshop'&&getClaim(r.class,r.email||userEmail)?.status!=='approved')return title('Certificate not issued','The workshop certificate becomes available only after payment approval.',admin?go('Payments','Review payment →','red'):go('Certificates','Back to My Certificates'))
-return `<div class=noPrint>${title('Certificate of completion',r.code,btn('Print / Save PDF','print()','dark')+go('Verify/'+r.code,'Verify ID'))}</div><div class="panel cert">${template}</div>`}
+if(c.kind==='workshop'&&(getClaim(r.class,r.email||userEmail)?.status!=='approved'||!r.attended||!r.certificate_ready))return title('Certificate unavailable','It becomes available only after payment is approved, attendance is confirmed, and the linked quiz is passed.',admin?go('Payments','Review payment →','red'):go('Certificates','Back to My Certificates'))
+return `<div class=noPrint>${title('Certificate of completion',r.code,btn('Print / Save PDF','print()','dark')+go('Verify/'+r.code,'Verify ID'))}</div><div class="panel cert" id=certificate-art role=status>Loading issued certificate…</div>`}
+async function renderCertificate(id){
+const r=seats.find(x=>x.id===id&&x.code),root=$('#certificate-art');if(!r||!root)return
+const c=item(r.class);if(c?.kind==='workshop'&&(r.revoked||!r.attended||!r.certificate_ready||getClaim(r.class,r.email||userEmail)?.status!=='approved')){root.textContent='Certificate unavailable.';return}
+try{
+const response=await fetch('certificate-template.svg?v=payment-gate-1',{cache:'force-cache'});if(!response.ok)throw Error('Certificate artwork could not be loaded.')
+const parsed=new DOMParser().parseFromString(await response.text(),'image/svg+xml'),svg=parsed.documentElement
+if(svg.localName!=='svg'||parsed.querySelector('parsererror'))throw Error('Certificate artwork is invalid.')
+root.replaceChildren(document.importNode(svg,true))
+const fields=root.querySelectorAll('text'),workshop=c.kind==='workshop',sessionDate=workshop&&c.starts,dateValue=sessionDate?new Date(Date.parse(sessionDate)+19800000):new Date(r.issued+'T00:00:00Z'),day=dateValue.getUTCDate()
+const ordinal=day>10&&day<14?'ᵗʰ':({1:'ˢᵗ',2:'ⁿᵈ',3:'ʳᵈ'}[day%10]||'ᵗʰ'),month=dateValue.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC')
+const kind=workshop?'training program cum workshop':'self-paced course',labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”',(sessionDate?'conducted on ':'on ')+day+ordinal+' '+month+'.','Abhijit Fule','COURSE INSTRUCTOR']
+fields.forEach((x,j)=>{x.textContent=labels[j]})
+for(const j of [3,4,5]){const el=fields[j],width=el.getComputedTextLength(),max=j===3?985:1060;if(width>max){el.setAttribute('textLength',max);el.setAttribute('lengthAdjust','spacingAndGlyphs')}}
+const code=fields[8].cloneNode();code.setAttribute('x',650);code.setAttribute('font-size',16);code.textContent=r.code;root.querySelector('svg').append(code)
+}catch(error){root.textContent=error.message||'Certificate could not be loaded.'}
+}
 function verify(code){return title('Certificate verification','Check a certificate against the GenoMaze registry.')+`<form class=panel onsubmit="event.preventDefault();lookup()">${field('Certificate ID','code',code)}<button class=red>Verify certificate</button><div id=result role=status></div></form>`}
 async function lookup(){let r=await request('verify',{code:$('input').value});if(!r.code){$('#result').innerHTML='<p>No matching record.</p>';return}if(r.revoked){$('#result').innerHTML='<p class=error>Revoked · This certificate is no longer valid.</p>';return}const secureCourse=r.certificate_kind==='course'&&r.verified===true;const secureWorkshop=r.certificate_kind==='workshop'&&r.verified===true&&r.payment_approved===true&&r.attended===true;if(!secureCourse&&!secureWorkshop){$('#result').innerHTML='<p class=error>Verification is unavailable because the backend did not confirm the certificate type, workshop attendance, and payment approval. Please contact GenoMaze before relying on this certificate.</p>';return}$('#result').innerHTML=`<div class=panel>${badge('Verified','green')}<h2>${esc(r.recipient)}</h2><p>${esc(r.subject)} · ${esc(r.issued)}</p></div>`}
 function myCertificates(){
-const earned=seats.filter(r=>{const c=item(r.class);return r.code&&!r.revoked&&(c?.kind==='course'||c?.kind==='workshop'&&getClaim(r.class,r.email||userEmail)?.status==='approved')})
-for(const q of quizzes.filter(q=>q.best_attempt?.passed)){const classId=quizClassId(q),c=classId&&item(classId);if(c?.kind==='workshop'&&!earned.some(r=>+r.class===classId))earned.push({id:null,class:classId,code:null,revoked:false})}
+const earned=seats.filter(r=>{const c=item(r.class);return r.code&&!r.revoked&&(c?.kind==='course'||c?.kind==='workshop'&&r.certificate_ready&&getClaim(r.class,r.email||userEmail)?.status==='approved')})
 const cards=earned.map(r=>{
-const c=item(r.class),cl=getClaim(c.id,userEmail),approved=cl?.status==='approved',pending=cl?.status==='pending',rejected=cl?.status==='rejected',courseIssued=c.kind==='course'&&!!r.code
-const pill=courseIssued||approved&&r.code?badge('Verified & issued','green'):approved?badge('Approved · issuing','amber'):pending?badge('Payment pending review','amber'):rejected?badge('Payment rejected','rose'):badge('Quiz passed · payment needed','rose')
-const titleText=cl?.class_title||c.title
-const summary=pending?`Certificate Claim — ${titleText}\nFull Name: ${cl.name}\nEmail: ${cl.email}\nAmount Paid: ₹${cl.amount}\nPayment reference: ${cl.utr}`:''
-const mailHref=pending?`mailto:${PAYMENT_CONFIG.recipientEmail}?subject=${encodeURIComponent(`Certificate Claim: ${titleText} (${cl.name})`)}&body=${encodeURIComponent(summary+'\n\n(Optional: attach your payment screenshot)')}`:''
+const c=item(r.class)
 return `<article class="panel cert-item">
-<div class=row>${pill}<span class=meta>${esc(c.kind==='workshop'?'Workshop':'Course')}</span></div>
+<div class=row>${badge('Verified & issued','green')}<span class=meta>${esc(c.kind==='workshop'?'Workshop':'Course')}</span></div>
 <h2>${esc(c.title)}</h2>
-${pending?`<p class=cert-meta>Payment reference: <code>${esc(cl.utr)}</code> · Awaiting admin approval.</p><div class=actions><a class=dark href="${mailHref}">Send email proof ↗</a><button type=button class=plain data-copy="${esc(summary)}" onclick="copyText(this.dataset.copy,this)">Copy details</button></div>`
-: (courseIssued||approved&&r.code)?`<p class=cert-meta>Certificate ID: <code>${esc(r.code)}</code></p><div class=actions>${go('Award/'+r.id,'View & Download PDF →','dark')}${go('Verify/'+r.code,'Verify ID')}</div>`
-:approved?`<p class=cert-meta>Your payment is approved. Your workshop certificate is being issued; refresh this page shortly.</p>`
-:rejected?`<p class=cert-meta>${esc(cl.note||'We could not verify payment reference '+cl.utr+'. Please double-check your receipt and resubmit.')}</p><div class=actions>${go('Certify/'+c.id,'Resubmit payment reference →','red')}</div>`
-:`<p class=cert-meta>Your assessment is complete. Submit your payment reference and wait for admin approval before your certificate is issued.</p><div class=actions>${go('Certify/'+c.id,'Submit payment →','red')}</div>`}
+<p class=cert-meta>Certificate ID: <code>${esc(r.code)}</code></p><div class=actions>${go('Award/'+r.id,'View & Download PDF →','dark')}${go('Verify/'+r.code,'Verify ID')}</div>
 </article>`}).join('')
-return title('My Certificates','Pass the assessment, submit payment, then download your certificate after admin approval.',go('Verify','Verify ID →'))+
+return title('My Certificates','Issued certificates appear here after all required workshop steps are complete.',go('Verify','Verify ID →'))+
 (!claimsReady?`<div class=panel><p>Payment tracking is not connected in Supabase. Please try again later or email <a href="mailto:${PAYMENT_CONFIG.recipientEmail}" class=inline-link>${PAYMENT_CONFIG.recipientEmail}</a>.</p></div>`:'')+
-(cards?`<div class=cert-grid>${cards}</div>`:`<div class="panel empty-state"><h2>No certificate available yet</h2><p>Pass the workshop quiz to start your certificate claim.</p><div class=actions>${go('Quizzes','Open quizzes →','red')}${go('Workshops','Workshops →')}</div></div>`)}
+(cards?`<div class=cert-grid>${cards}</div>`:`<div class="panel empty-state"><h2>No issued certificates yet</h2><p>Workshop certificates appear here only after payment approval, confirmed attendance, and a passing quiz.</p><div class=actions>${go('Quizzes','Open quizzes →','red')}${go('Workshops','Workshops →')}</div></div>`)}
 async function copyText(text,el){try{await navigator.clipboard.writeText(text);const prev=el.textContent;el.textContent='Copied ✓';setTimeout(()=>el.textContent=prev,2000)}catch{toast('Copy manually from the summary')}}
 function certifyView(id){
 const c=item(id),qItem=quizForClass(id)
@@ -207,8 +214,8 @@ const passed=!!qItem?.best_attempt?.passed
 const stepBack=go('Certificates','← Back to My Certificates','plain')
 if(!qItem)return title('Workshop assessment not ready','A quiz has not been linked to this workshop yet. No certificate payment can be submitted.',go('Quizzes','View quizzes →','red')+go('Certificates','Back to My Certificates'))
 if(!passed)return title('Pass the quiz first','Complete the quiz linked to this workshop before submitting a certificate payment claim.',go('Quiz/'+qItem.id,'Open workshop quiz →','red')+go('Certificates','Back to My Certificates'))
-if(cl?.status==='approved'&&s?.code)return award(s.id)
-if(cl?.status==='approved'&&!s?.code)return title('Payment approved','Your certificate is being issued. Refresh this page shortly.',stepBack)+`<div class="panel empty-state"><p>Your payment is approved, but the certificate record has not arrived yet. Please refresh in a moment. If it remains unavailable, contact <a href="mailto:${PAYMENT_CONFIG.recipientEmail}" class=inline-link>${PAYMENT_CONFIG.recipientEmail}</a>.</p></div>`
+if(cl?.status==='approved'&&s?.code&&s?.certificate_ready)return award(s.id)
+if(cl?.status==='approved')return title('Payment approved','Your certificate is not available yet.',stepBack)+`<div class="panel empty-state"><p>Payment is approved. The certificate will appear after your workshop attendance is confirmed and the linked quiz is passed.</p></div>`
 const pending=cl?.status==='pending',rejected=cl?.status==='rejected'
 return `<div class=pay-wrap>${stepBack}
 <div class=cert-banner>
@@ -581,20 +588,6 @@ await Promise.all([fetchClaims(),fetchQuizzes()])
 for(const c of all)if(c.title==='Python for Biological Data'&&c.description==='Summarise sample counts and spot unusual values with short scripts.')c.description='Use Python for processing biological sequences and training machine learning models on omics datasets.'
 if(!admin&&['Roster','Registrations','Payments','QuizPreview','QuizEdit'].includes(view))view='Overview'
 let content=view==='Workshops'?catalog('workshop'):view==='Courses'?catalog('course'):view==='Quizzes'?quizzesCatalog():view==='QuizPreview'&&admin?quizPreview(id):view==='QuizEdit'&&admin?quizEditor(id):view==='Quiz'?quizRunner(id):view==='Payments'&&admin?adminPayments():(view==='Certify'||view==='Payment')?certifyView(id):view==='Study'?learner(id):view==='Award'?award(id):view==='Verify'?verify(arg||''):view==='Certificates'&&!admin?myCertificates():['Certificates','Roster','Registrations'].includes(view)?records(view==='Certificates',id):overview()
-shell(content);if($('#records'))rows();if($('#pay-rows'))renderPaymentRows();if($('#result')&&arg)lookup();if($('#claim-form'))initPayment();if($('#quiz-editor-form'))$('#quiz-editor-form').onsubmit=saveQuizEditor;if($('#quiz-form')){$('#quiz-form').onsubmit=e=>{e.preventDefault();submitQuiz(activeQuiz.id)};startQuizTimer()}
-if($('.cert')){
- const r=seats.find(x=>x.id===id),fields=$('.cert').querySelectorAll('text')
- const workshop=item(r.class).kind==='workshop'
- const sessionDate=workshop && item(r.class).starts
- const date=sessionDate?new Date(Date.parse(sessionDate)+19800000):new Date(r.issued+'T00:00:00Z'),day=date.getUTCDate()
- const ordinal=day>10&&day<14?'ᵗʰ':({1:'ˢᵗ',2:'ⁿᵈ',3:'ʳᵈ'}[day%10]||'ᵗʰ')
- const month=date.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})
- const kind=item(r.class).kind==='workshop'?'training program cum workshop':'self-paced course'
- const labels=['CERTIFICATE','OF COMPLETION','THIS IS TO CERTIFY THAT',r.recipient||'Learner','Has successfully completed the '+kind,'on “'+r.subject.toUpperCase()+'”',(sessionDate?'conducted on ':'on ')+day+ordinal+' '+month+'.','Abhijit Fule','COURSE INSTRUCTOR']
- fields.forEach((x,j)=>{x.textContent=labels[j]})
- for(const j of [3,4,5]){const el=fields[j],width=el.getComputedTextLength(),max=j===3?985:1060
- if(width>max){el.setAttribute('textLength',max);el.setAttribute('lengthAdjust','spacingAndGlyphs')}}
- const code=fields[8].cloneNode();code.setAttribute('x',650);code.setAttribute('font-size',16);code.textContent=r.code;$('.cert svg').append(code)
-}
+shell(content);if(view==='Award'&&$('#certificate-art'))await renderCertificate(id);if($('#records'))rows();if($('#pay-rows'))renderPaymentRows();if($('#result')&&arg)lookup();if($('#claim-form'))initPayment();if($('#quiz-editor-form'))$('#quiz-editor-form').onsubmit=saveQuizEditor;if($('#quiz-form')){$('#quiz-form').onsubmit=e=>{e.preventDefault();submitQuiz(activeQuiz.id)};startQuizTimer()}
 scrollTo(0,0)}
 start().catch(e=>toast(e.message))
