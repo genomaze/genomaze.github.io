@@ -28,7 +28,7 @@ const item=i=>all.find(c=>c.id===i),my=c=>seats.find(r=>r.mine&&r.class===c.id),
 const meter=(n,m)=>`<div class=meter><div style="width:${100*n/m}%"></div></div>`
 function toast(x){clearTimeout(timer);$('#toast').textContent=x;timer=setTimeout(()=>$('#toast').textContent='',4000)}
 const client=window.makeClient('https://vigwokthqduhdnuyroxk.supabase.co','sb_publishable_tob8o1eUYNXrQ5WkuJ-sXQ_-cEjOubM',{auth:{flowType:'pkce',detectSessionInUrl:false}})
-const auth=client.auth, callback=location.origin+'/'
+const auth=client.auth, callback=()=>location.origin+location.pathname+location.search+(location.hash||'#Overview')
 async function request(op='read',p={}){
  if(op!=='verify'){const session=(await auth.getSession()).data.session;if(!session){login();throw Error('')}userEmail=session.user?.email||userEmail;userId=session.user?.id||userId}
  const {data:result,error}=await client.rpc('studio_app',{op,p})
@@ -60,7 +60,7 @@ function login(mode='signin',note=''){
  e.preventDefault();const f=e.currentTarget,b=f.querySelector('.dark'),msg=$('#msg'),{email,password,full_name}=Object.fromEntries(new FormData(f));b.disabled=true
  try{
  if(mode==='signup'&&full_name.trim().length<2)throw Error('Enter your name for your certificate.')
- const result=await ({signin:()=>auth.signInWithPassword({email,password}),signup:()=>auth.signUp({email,password,options:{emailRedirectTo:callback,data:{full_name:full_name.trim()}}}),forgot:()=>auth.resetPasswordForEmail(email,{redirectTo:callback}),reset:()=>auth.updateUser({password}),resend:()=>auth.resend({type:'signup',email,options:{emailRedirectTo:callback}})})[mode]()
+ const result=await ({signin:()=>auth.signInWithPassword({email,password}),signup:()=>auth.signUp({email,password,options:{emailRedirectTo:callback(),data:{full_name:full_name.trim()}}}),forgot:()=>auth.resetPasswordForEmail(email,{redirectTo:callback()}),reset:()=>auth.updateUser({password}),resend:()=>auth.resend({type:'signup',email,options:{emailRedirectTo:callback()}})})[mode]()
  if(result.error)throw result.error
  if(mode==='reset'){await auth.signOut();return login('signin','Password updated. Sign in again.')}
  if(result.data?.session)return jump(['Courses','Workshops'].includes(view)?view:'Overview')
@@ -114,13 +114,19 @@ return title(admin?'Dashboard overview':'Welcome, '+String(data.name||'Learner')
 `<div class=grid>${counts.map(([t,n,l])=>`<div class=box><div class=row><span>${l}</span><div class=icon>${icon(t)}</div></div><strong>${n}</strong></div>`).join('')}</div>`+
 (next?`<div class=hero><canvas aria-hidden=true></canvas><div><small>Next live workshop</small><h2>${esc(next.title)}</h2><p>${date(next.starts)} &nbsp; · &nbsp; ${next.count} of ${next.capacity} seats filled</p>${admin?go('Roster/'+next.id,'Manage registrations →'):go('Workshops',my(next)?'View registration →':'Register for workshop →')}</div></div>`:'')+
 `<div class=split><div class=panel><div class=row><h2>${admin?'Recent registrations':'My workshops'}</h2>${go(admin?'Registrations':'Workshops','View all →','plain')}</div>${reg.slice(0,4).map(r=>`<div class=entry><span class=avatar>${esc((r.name||'Learner')[0])}</span><div><b>${esc(admin?(r.name||'Learner'):item(r.class).title)}</b><p>${esc(admin?item(r.class).title:date(item(r.class).starts))}</p></div>${badge(r.attended?'Attended':'Registered',r.attended?'green':'')}</div>`).join('')||'<p>No registrations yet.</p>'}</div><div class=panel><div class=row><h2>${admin?'Course completion':'Course progress'}</h2>${go('Courses','Courses →','plain')}</div>${cs.map(c=>{let arr=seats.filter(r=>r.class===c.id),n=admin?arr.filter(r=>r.code).length:my(c)?.step||0,m=admin?arr.length:c.total;return `<div class=entry><div><b>${esc(c.title)}</b><p>${n} / ${m} ${admin?'learners finished':'lessons finished'}</p>${meter(n,m||1)}</div></div>`}).join('')}</div></div>`}
+function workshopActions(c,s,cl){
+if(!s)return past(c)?badge('Closed'):c.capacity<=c.count?badge('Full'):btn('Join now →',`register(${c.id})`,'red')
+const join=c.meeting&&c.status==='Published'?`<a class=red href="${esc(c.meeting)}" target=_blank rel=noopener>Join now ↗</a>`:badge('Registered','green')
+const certificate=s.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Quizzes',cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate →',cl?.status==='approved'?'dark':'') : ''
+return join+certificate
+}
 function catalog(kind){
 let w=kind==='workshop'
 if(w&&!admin&&!all.some(c=>c.kind===kind))return title('Workshops','Registration opens here when a workshop is published.')
 return title(view,w?'All times are in India Standard Time.':'Each lesson ends with a knowledge check.',admin?btn('+ New '+kind,`edit('${kind}')`,'red'):'')+
 `<div class=cards>${all.filter(c=>c.kind===kind).map(c=>{
-let s=my(c),id=c.id,cl=s&&getClaim(id,s.email||userEmail),actions=admin?btn('Edit',`edit('${kind}',${id})`)+(w?roster(c):btn('Duplicate',`edit('course',${id},true)`)):w?s?s.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Quizzes',cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate →',cl?.status==='approved'?'dark':'red'):past(c)?badge('Registered'):btn('Cancel registration',`confirmCancel(${id})`):past(c)?badge('Closed'):c.capacity<=c.count?badge('Full'):btn('Join free →',`register(${id})`,'red'):s?.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Quizzes',cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate →',cl?.status==='approved'?'dark':'red'):btn(s?'Resume lesson →':'Start free course →',`study(${id})`,'dark')
-return `<div class=panel><div class=row>${badge(admin?c.status:s?(s.code?'Completed':'Enrolled'):'Free',admin?(c.status==='Published'?'green':''):(s?'green':'green'))}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons · Free'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed'}</p>${w?meter(c.count,c.capacity):''}${w&&s&&c.meeting&&c.status==='Published'?'<a href="'+esc(c.meeting)+'" target="_blank" rel="noopener">Meeting link ↗</a>':''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
+let s=my(c),id=c.id,cl=s&&getClaim(id,s.email||userEmail),actions=admin?btn('Edit',`edit('${kind}',${id})`)+(w?roster(c):btn('Duplicate',`edit('course',${id},true)`)):w?workshopActions(c,s,cl):s?.code?go(cl?.status==='approved'?'Award/'+s.id:cl?.status==='pending'?'Certificates':'Quizzes',cl?.status==='approved'?'View certificate →':cl?.status==='pending'?'Pending · My Certificates →':cl?.status==='rejected'?'Resubmit UTR →':'Get certificate →',cl?.status==='approved'?'dark':'red'):btn(s?'Resume lesson →':'Start free course →',`study(${id})`,'dark')
+return `<div class=panel><div class=row>${badge(admin?c.status:s?(s.code?'Completed':'Enrolled'):'Free',admin?(c.status==='Published'?'green':''):(s?'green':'green'))}${icon(w?'Workshops':'Courses')}</div><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><b>${w?date(c.starts):c.total+' lessons · Free'}</b><p>${w?c.count+' of '+c.capacity+' seats filled':admin?c.count+' enrolled':(s?.step||0)+' lessons completed'}</p>${w?meter(c.count,c.capacity):''}<div class=actions>${actions}</div></div>`}).join('')}</div>`}
 
 function field(label,n,v='',type='text',attrs=''){return `<label>${label}${type==='area'?`<textarea name="${n}" required ${attrs}>${esc(v)}</textarea>`:`<input type="${type}" name="${n}" required value="${esc(v)}" ${attrs}>`}</label>`}
 function unit(l={}){return `<fieldset><legend>Lesson & quiz</legend>${field('Lesson title','lt',l.title)}${field('Lesson content','lb',l.body,'area') }${field('Question','q',l.question)}${[0,1,2].map(i=>field('Option '+(i+1),'o'+i,l.options?.[i])).join('')}<label>Correct answer<select name=correct>${[0,1,2].map(i=>`<option value="${i}" ${i==l.correct?'selected':''}>Option ${i+1}</option>`).join('')}</select></label><div class=actions>${btn('Move up','up(this)')+btn('Remove','this.closest(\'fieldset\').remove()','plain')}</div></fieldset>`}
@@ -131,7 +137,7 @@ modal((dup?'Duplicate ':id?'Edit ':'New ')+kind,`<form>${field('Title','title',(
 ${w?field('Start date and time · IST','starts',c.starts?new Date(Date.parse(c.starts)+19800000).toISOString().slice(0,16):'','datetime-local')+field('Seats','capacity',c.capacity||25,'number','min=1 max=9999')+field('Meeting URL','meeting',c.meeting,'url','pattern="https://.+"'):`<p>Changing lessons after learners make progress requires a duplicate course.</p><div id=units>${(c.lessons||[{}]).map(unit).join('')}</div>${btn('+ Add lesson',"document.querySelector('#units').insertAdjacentHTML('beforeend',unit())")}`}
 <label>Visibility<select name=status>${['Draft','Published','Archived'].map(x=>`<option ${x===(dup?'Draft':c.status)?'selected':''}>${x}</option>`).join('')}</select></label><p>Published items are visible to students.</p><button class=red>Save ${kind}</button></form>`)
 $('form').onsubmit=e=>{e.preventDefault();let f=new FormData(e.target),p=Object.fromEntries(f);p.kind=kind;p.id=dup?null:id;if(w)p.starts+='+05:30';p.lessons=f.getAll('lt').map((title,i)=>({title,body:f.getAll('lb')[i],question:f.getAll('q')[i],options:[0,1,2].map(j=>f.getAll('o'+j)[i]),correct:f.getAll('correct')[i]}));mutate('save',p,'Catalogue updated.')}}
-function register(id){let c=item(id);modal('Join free workshop',`<p><strong>${esc(c.title)}</strong> · ${date(c.starts)}</p><p>Reserve a <strong>free</strong> seat for ${esc(data.name)}. No payment is required to join. After completing the session and quiz, you can unlock an optional verifiable certificate for <strong>₹79</strong>.</p>${btn('Confirm free seat',`mutate('join',{id:${id}},'Free seat reserved!')`,'red')}`)}
+function register(id){let c=item(id);modal('Join workshop',`<p><strong>${esc(c.title)}</strong> · ${date(c.starts)}</p><p>Reserve your seat for this workshop. No payment is required to attend. After registration, this card will show the workshop Meet link.</p>${btn('Confirm seat',`mutate('join',{id:${id}},'Seat reserved!')`,'red')}`)}
 function confirmCancel(id){modal('Release your seat?',btn('Cancel registration',`mutate('cancel',{id:${id}},'Registration cancelled')`,'red'))}
 async function study(id){if(!my(item(id)))await request('join',{id});jump('Study/'+id)}
 function learner(id){
@@ -142,7 +148,7 @@ return title(c.title,'Lesson '+(r.step+1)+' of '+c.total)+meter(r.step,c.total)+
 async function grade(id,step,choice){
 let d=await request('answer',{id,step,choice});if(!d.ok){$('#reply').textContent='Try again. Review the example above.';return}
 let seat=d.seats.find(r=>r.class===id&&r.mine)
-if(seat.code){jump('Certify/'+id);toast('Quiz passed! Unlock your certificate for ₹79.')}else{await load();toast('Correct. Progress saved.')}}
+if(seat.code){jump('Certify/'+id);toast('Quiz passed! Your certificate claim is ready.')}else{await load();toast('Correct. Progress saved.')}}
 function confirmAction(op,id){let r=seats.find(r=>r.id===id);modal(op==='attend'?'Mark this learner as attended?':op==='revoke'?'Revoke this certificate?':'Restore certificate?',`<p>${esc(r.name||'Learner')} · ${esc(item(r.class).title)}</p><p>${op==='attend'?'Attendance is a separate record. A workshop certificate must not be created or verified until the learner has passed the linked quiz and their payment has been approved.':op==='revoke'?'The verification page will show this certificate as revoked.':'This certificate will be valid again.'}</p>${btn('Confirm',`mutate('${op}',{id:${id}},'Record updated')`,'red')}`)}
 function records(cert,id){
 let c=item(id)
@@ -180,7 +186,7 @@ const mailHref=pending?`mailto:${PAYMENT_CONFIG.recipientEmail}?subject=${encode
 return `<article class="panel cert-item">
 <div class=row>${pill}<span class=meta>${esc(c.kind==='workshop'?'Workshop':'Course')}</span></div>
 <h2>${esc(c.title)}</h2>
-${pending?`<p class=cert-meta>Payment reference: <code>${esc(cl.utr)}</code> · Amount: <strong>₹${esc(cl.amount)}</strong> · Awaiting admin approval.</p><div class=actions><a class=dark href="${mailHref}">Send email proof ↗</a><button type=button class=plain data-copy="${esc(summary)}" onclick="copyText(this.dataset.copy,this)">Copy details</button></div>`
+${pending?`<p class=cert-meta>Payment reference: <code>${esc(cl.utr)}</code> · Awaiting admin approval.</p><div class=actions><a class=dark href="${mailHref}">Send email proof ↗</a><button type=button class=plain data-copy="${esc(summary)}" onclick="copyText(this.dataset.copy,this)">Copy details</button></div>`
 : (courseIssued||approved&&r.code)?`<p class=cert-meta>Certificate ID: <code>${esc(r.code)}</code></p><div class=actions>${go('Award/'+r.id,'View & Download PDF →','dark')}${go('Verify/'+r.code,'Verify ID')}</div>`
 :approved?`<p class=cert-meta>Your payment is approved. Your workshop certificate is being issued; refresh this page shortly.</p>`
 :rejected?`<p class=cert-meta>${esc(cl.note||'We could not verify payment reference '+cl.utr+'. Please double-check your receipt and resubmit.')}</p><div class=actions>${go('Certify/'+c.id,'Resubmit payment reference →','red')}</div>`
@@ -546,7 +552,7 @@ async function submitQuiz(id){
 function quizResultView(q,res){
   const letters=['A','B','C','D']
   const classId=quizClassId(q)
-  return title(q.title,res.passed?'Congratulations — you passed!':'Score below pass mark. Review the explanations and try again.',go('Quizzes','← All Quizzes')+(res.passed&&classId?go('Certify/'+classId,'Get certificate · ₹'+PAYMENT_CONFIG.workshopFee+' →','red'):btn('Retake quiz →',`quizResult=null;activeQuiz=null;load()`,'red')))+
+  return title(q.title,res.passed?'Congratulations — you passed!':'Score below pass mark. Review the explanations and try again.',go('Quizzes','← All Quizzes')+(res.passed&&classId?go('Certify/'+classId,'Get certificate →','red'):btn('Retake quiz →',`quizResult=null;activeQuiz=null;load()`,'red')))+
   `<div class="cert-banner ${res.passed?'':'quiz-fail'}">
     <span class=check-circle>${res.passed?'✓':'!'}</span>
     <div><small>${res.passed?'Quiz passed':'Not passed yet'}</small><h1>You scored ${res.score} out of ${res.total}</h1><p>Pass mark: ${res.pass_mark}/${res.total}.${res.passed&&classId?' You can now submit payment for the workshop certificate.':res.passed?' This quiz is not linked to a workshop, so it cannot open certificate payment.':''}</p></div>
