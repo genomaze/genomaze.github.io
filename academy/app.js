@@ -86,7 +86,9 @@ async function start(){
  return login('reset','Set your password for '+v.user.email)
  }
  if(q.has('code')||location.hash.includes('error=')){
- history.replaceState(null,'',location.pathname)
+ const clean=new URL(location.href),hash=location.hash.includes('error=')?'':location.hash
+ ;['code','error','error_code','error_description','state'].forEach(k=>clean.searchParams.delete(k))
+ history.replaceState(null,'',clean.pathname+clean.search+hash)
  const {error, data:session}=q.has('code')?await auth.exchangeCodeForSession(q.get('code')):{error:true}
  if(error)return login('signin','Link expired or opened in a different browser. Request a new link.')
  if(session.redirectType==='recovery'||session.redirectType==='PASSWORD_RECOVERY')return login('reset')
